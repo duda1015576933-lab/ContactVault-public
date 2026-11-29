@@ -1,0 +1,110 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, expect, test, vi } from "vitest";
+import * as api from "../src/api";
+import TodayPage from "../src/pages/TodayPage";
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <TodayPage />
+    </MemoryRouter>
+  );
+}
+
+const FULL_TODAY = {
+  overdue: [
+    {
+      id: 1,
+      primary_name: "张三",
+      aliases: [],
+      follow_cycle_days: 30,
+      last_contact_at: "2026-10-01T10:00:00",
+      next_due_at: "2026-10-31T10:00:00",
+    },
+  ],
+  due_soon: [
+    {
+      id: 2,
+      primary_name: "李四",
+      aliases: [],
+      follow_cycle_days: 14,
+      last_contact_at: "2026-11-20T10:00:00",
+      next_due_at: "2026-12-04T10:00:00",
+    },
+  ],
+  birthdays: [
+    {
+      id: 3,
+      primary_name: "王五",
+      value: "12月1日",
+      date: "2026-12-01",
+      days: 2,
+      last_contact_at: null,
+    },
+  ],
+  quiet: [
+    {
+      id: 4,
+      primary_name: "赵六",
+      last_contact_at: "2024-01-01T10:00:00",
+      days: 400,
+      has_cycle: false,
+      last_text: "好久不见",
+    },
+  ],
+};
+
+afterEach(() => vi.restoreAllMocks());
+
+test("展示逾期、即将到期、生日与久未联系，并可标记已联系后撤销", async () => {
+  vi.spyOn(api, "getToday").mockResolvedValue(FULL_TODAY as never);
+  vi.spyOn(api, "getDataStats").mockResolvedValue({ contacts: 3, messages: 10, facts: 2, db_bytes: 1024 } as never);
+  const touch = vi.spyOn(api, "touchContact").mockResolvedValue({
+    previous: "2026-10-01T10:00:00",
+    followup_id: 1,
+    event_id: 2,
+  } as never);
+  const undo = vi.spyOn(api, "undoTouch").mockResolvedValue({ ok: true } as never);
+
+  renderPage();
+  expect(await screen.findByText("张三")).toBeInTheDocument();
+  expect(screen.getByText("李四")).toBeInTheDocument();
+  expect(screen.getByText("王五")).toBeInTheDocument();
+  expect(screen.getByText("赵六")).toBeInTheDocument();
+  expect(screen.getAllByText(/逾期/).length).toBeGreaterThan(0);
+  expect(screen.getByText(/2 天后/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getAllByRole("button", { name: "已联系" })[0]);
+  await waitFor(() => expect(touch).toHaveBeenCalledWith(1, { channel: "微信" }));
+  const undoBtn = await screen.findByRole("button", { name: /撤销/ });
+  fireEvent.click(undoBtn);
+  await waitFor(() => expect(undo).toHaveBeenCalled());
+});
+
+test("snooze 与 90 天内不提醒调用后端", async () => {
+  vi.spyOn(api, "getToday").mockResolvedValue(FULL_TODAY as never);
+  vi.spyOn(api, "getDataStats").mockResolvedValue({ contacts: 3, messages: 10, facts: 2, db_bytes: 1024 } as never);
+  const snooze = vi.spyOn(api, "snoozeContact").mockResolvedValue({ snoozed_until: "2026-12-06" } as never);
+
+  renderPage();
+  await screen.findByText("张三");
+  fireEvent.click(screen.getAllByRole("button", { name: /稍后 7 天/ })[0]);
+  await waitFor(() => expect(snooze).toHaveBeenCalledWith(1, 7));
+  fireEvent.click(screen.getAllByRole("button", { name: "90 天内不提醒" })[0]);
+  await waitFor(() => expect(snooze).toHaveBeenCalledWith(1, 90));
+});
+
+test("空态与读取失败重试", async () => {
+  const getToday = vi.spyOn(api, "getToday");
+  getToday.mockResolvedValue({ overdue: [], due_soon: [], birthdays: [], quiet: [] } as never);
+  vi.spyOn(api, "getDataStats").mockResolvedValue({ contacts: 5, messages: 0, facts: 0, db_bytes: 0 } as never);
+  renderPage();
+  expect(await screen.findByText("今天没有要处理的事")).toBeInTheDocument();
+
+  getToday.mockRejectedValue(new Error("后端挂了"));
+  const { unmount } = renderPage();
+  expect(await screen.findByText("今日提醒暂时读不出来")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+  unmount();
+});

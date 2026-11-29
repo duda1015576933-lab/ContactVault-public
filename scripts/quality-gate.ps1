@@ -22,7 +22,7 @@
 param(
     [ValidateRange(1, 20)][int]$StabilityRuns = 5,
     [double]$BackendMinLine = 85.0,
-    [double]$FrontendMinLine = 58.0,
+    [double]$FrontendMinLine = 78.0,
     [double]$FrontendMinBranch = 49.0,
     [switch]$SkipStability,
     [switch]$CoverageOnly,
