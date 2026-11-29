@@ -1,0 +1,135 @@
+/* 应用锁：档案室门与借阅卡的气质，不做通用弹窗。 */
+.boot-screen {
+  position: fixed;
+  inset: 0;
+  background: var(--paper);
+}
+
+.lock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: var(--paper);
+  overflow: auto;
+}
+
+.lock-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0 31px,
+    var(--line) 31px 32px
+  );
+  opacity: 0.28;
+}
+
+.lock-card {
+  position: relative;
+  width: min(420px, 100%);
+  padding: var(--space-8) var(--space-7) var(--space-6);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+.lock-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--seal);
+}
+
+.lock-mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-5);
+  border: 1px solid var(--seal);
+  color: var(--seal-ink);
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  line-height: 1;
+}
+
+.lock-title {
+  margin: var(--space-2) 0 var(--space-3);
+  font-family: var(--font-serif);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  line-height: var(--leading-tight);
+  color: var(--ink);
+}
+
+.lock-hint {
+  margin: 0 0 var(--space-6);
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-base);
+}
+
+.lock-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.lock-pin {
+  width: 100%;
+  height: 56px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--control-border);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  letter-spacing: 0.45em;
+  text-align: center;
+}
+
+.lock-pin:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.lock-pin:disabled {
+  opacity: 0.6;
+}
+
+.lock-form .field__error {
+  min-height: 1.2em;
+  margin: 0;
+}
+
+.lock-submit {
+  width: 100%;
+  min-height: 44px;
+}
+
+.lock-foot {
+  margin: var(--space-6) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-base);
+}
+
+@media (max-width: 520px) {
+  .lock-card {
+    padding: var(--space-6) var(--space-5) var(--space-5);
+  }
+
+  .lock-pin {
+    height: 52px;
+    font-size: var(--text-lg);
+  }
+}
