@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 
@@ -32,7 +32,6 @@ export function DisclaimerDialog({ open, onAccept }: DisclaimerDialogProps) {
         </h2>
       </div>
       <div className="dialog__body">
-        <p>开始之前，请确认三件事：</p>
         <ul className="dialog__list">
           <li>
             <Icon name="shield" size={18} />
@@ -52,7 +51,7 @@ export function DisclaimerDialog({ open, onAccept }: DisclaimerDialogProps) {
             <Icon name="key" size={18} />
             <div>
               <strong>微信直读只作用于本机副本</strong>
-              密钥仅用于打开数据库副本；程序正常结束时会清理临时文件；不联网，原库保持只读。
+              密钥仅用于打开数据库副本；程序正常结束时会清理临时文件。
             </div>
           </li>
         </ul>
@@ -69,10 +68,6 @@ export function DisclaimerDialog({ open, onAccept }: DisclaimerDialogProps) {
             我已了解：读取本机微信数据库存在合规不确定性，后果由我承担。
           </span>
         </label>
-
-        <p className="hint-card">
-          本工具不用于代发消息、自动化营销或获取他人数据。若你不确定材料来源是否合规，请先不要导入。
-        </p>
       </div>
       <div className="dialog__foot">
         <button
