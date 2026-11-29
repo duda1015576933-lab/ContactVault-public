@@ -239,6 +239,12 @@ textarea:focus {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+/* 勾选框/单选框不套用文本框的描边光晕，焦点态只靠 :focus-visible 外框 */
+input[type="checkbox"]:focus,
+input[type="radio"]:focus {
+  box-shadow: none;
+}
+
 textarea {
   min-height: 9rem;
   resize: vertical;
