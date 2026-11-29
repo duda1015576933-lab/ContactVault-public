@@ -1,0 +1,152 @@
+import shutil
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import config, db
+from app.importers.detect import UPLOAD_SUFFIXES, supported_suffixes
+from app.main import app
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+def _fixture_in_uploads(name: str = "chat_utf8.csv") -> Path:
+    uploads = config.data_dir() / "uploads"
+    uploads.mkdir(parents=True, exist_ok=True)
+    target = uploads / name
+    shutil.copyfile(FIX / name, target)
+    return target
+
+
+def test_preview_returns_mapping_and_sample(tmp_data):
+    db.init_db()
+    path = _fixture_in_uploads()
+    r = TestClient(app).post("/api/import/preview", json={"path": str(path)})
+    assert r.status_code == 200
+    assert r.json()["mapping"]["text"] == "内容"
+    assert r.json()["contact_guess"] == "chat_utf8"
+
+
+def test_commit_creates_contact_when_name_missing(tmp_data):
+    db.init_db()
+    client = TestClient(app)
+    body = {
+        "path": str(_fixture_in_uploads()),
+        "mapping": {"ts": "时间", "sender": "发送人", "text": "内容"},
+        "contact_id": None,
+        "contact_name": "张三",
+    }
+    r = client.post("/api/import/commit", json=body).json()
+    assert r["created_contact"] is True and r["inserted"] == 2
+    assert client.get(f"/api/contacts/{r['contact_id']}/messages").json()["items"]
+
+
+def test_commit_defaults_contact_name_to_original_stem(tmp_data):
+    db.init_db()
+    client = TestClient(app)
+    content = (FIX / "chat_utf8.csv").read_bytes()
+    uploaded = client.post(
+        "/api/import/upload?name=张三聊天.csv",
+        content=content,
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    data = uploaded.json()
+    assert data["stem"] == "张三聊天"
+
+    preview = client.post("/api/import/preview", json={"path": data["path"]}).json()
+    assert preview["contact_guess"] == data["stem"]
+
+    committed = client.post(
+        "/api/import/commit",
+        json={
+            "path": data["path"],
+            "mapping": preview["mapping"],
+            "contact_id": None,
+            "contact_name": None,
+            "new_contact": True,
+        },
+    )
+    assert committed.status_code == 200, committed.text
+    contact = client.get(f"/api/contacts/{committed.json()['contact_id']}").json()
+    assert contact["primary_name"] == "张三聊天"
+
+
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("a<b>c:d.csv", "abcd"),
+        ('<>:"|?*.csv', "upload"),
+        ("a..b.csv", "ab"),
+        ("  张三 聊天  .csv", "张三 聊天"),
+        ("x" * 41 + ".csv", "x" * 40),
+        ("张三聊天记录.csv", "张三聊天记录"),
+        ("note.md", "note"),
+        ("CON.csv", "CON"),
+    ],
+)
+def test_upload_stem_is_cleaned_and_matches_contact_guess(tmp_data, name, expected):
+    """R2/D-03：/upload 返回的 stem 必须与预览 contact_guess 同源（均为清洗后名称）。"""
+    db.init_db()
+    client = TestClient(app)
+    if name.lower().endswith(".csv"):
+        content = (FIX / "chat_utf8.csv").read_bytes()
+    else:
+        content = "2026-01-01 10:00:00 对方: 你好\n".encode()
+
+    uploaded = client.post(
+        "/api/import/upload",
+        params={"name": name},
+        content=content,
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    data = uploaded.json()
+    assert data["stem"] == expected
+    assert data["name"] == name  # 原始文件名语义不变
+
+    preview = client.post("/api/import/preview", json={"path": data["path"]})
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["contact_guess"] == data["stem"]
+
+
+def test_second_commit_reports_skipped(tmp_data):
+    db.init_db()
+    client = TestClient(app)
+    body = {
+        "path": str(_fixture_in_uploads()),
+        "mapping": {"ts": "时间", "sender": "发送人", "text": "内容"},
+        "contact_id": None,
+        "contact_name": "张三",
+    }
+    client.post("/api/import/commit", json=body)
+    assert client.post("/api/import/commit", json=body).json()["skipped"] == 2
+
+
+def test_missing_file_returns_400_with_chinese_message(tmp_data):
+    db.init_db()
+    uploads = config.data_dir() / "uploads"
+    uploads.mkdir(parents=True, exist_ok=True)
+    path = uploads / "nope.csv"
+    r = TestClient(app).post("/api/import/preview", json={"path": str(path)})
+    assert r.status_code == 400 and "找不到文件" in r.json()["detail"]
+
+
+def test_upload_accepts_markdown_and_previews_as_txt(tmp_data):
+    db.init_db()
+    client = TestClient(app)
+    uploaded = client.post(
+        "/api/import/upload?name=notes.md",
+        content="2026-01-01 10:00:00 对方: 你好\n".encode(),
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    preview = client.post("/api/import/preview", json={"path": uploaded.json()["path"]})
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["kind"] == "txt"
+    assert preview.json()["total_rows"] == 1
+
+
+def test_upload_suffix_set_matches_detector():
+    assert supported_suffixes() == UPLOAD_SUFFIXES

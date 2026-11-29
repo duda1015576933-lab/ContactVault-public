@@ -1,0 +1,61 @@
+/* 关系简报：关系与质量标签，保持纸面标签的克制。 */
+.brief__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.chip--relation {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 500;
+}
+
+.chip--quality-fresh {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.chip--quality-recent {
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+}
+
+.chip--quality-stale,
+.chip--quality-old {
+  border-color: var(--seal);
+  background: var(--seal-soft);
+  color: var(--seal-ink);
+}
+
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pick-row .pick-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.pick-row__relation {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+}
+
+.pick-head--relation {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.relation-suggestion {
+  margin-top: var(--space-2);
+  text-align: left;
+}

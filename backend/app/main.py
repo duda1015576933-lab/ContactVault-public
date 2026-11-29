@@ -1,0 +1,119 @@
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from app import db
+from app.extract import tasks as extract_tasks
+from app.repo import followups as repo_followups
+from app.api import (
+    audio,
+    contacts,
+    data,
+    demo,
+    extract,
+    followups,
+    imports,
+    lock,
+    model,
+    notes,
+    privacy,
+    search,
+    wechat,
+)
+
+ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
+DIST = Path(
+    os.environ.get("CONTACTVAULT_DIST")
+    or Path(__file__).resolve().parents[2] / "frontend" / "dist"
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.init_db()
+    with db.connect() as conn:
+        repo_followups.refresh_last_contact(conn)
+    extract_tasks.mark_interrupted()
+    extract_tasks.purge_old()
+    yield
+
+
+app = FastAPI(title="ContactVault", lifespan=lifespan)
+
+
+LOCK_EXEMPT = {"/api/lock/status", "/api/lock/unlock", "/api/health"}
+
+
+@app.middleware("http")
+async def require_unlock(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and path not in LOCK_EXEMPT:
+        conn = db.connect()
+        try:
+            if lock.is_locked(conn):
+                return JSONResponse(
+                    status_code=423, content={"detail": "应用已锁定，请先解锁"}
+                )
+            lock.touch(conn)
+        finally:
+            conn.close()
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    host = request.headers.get("host", "")
+    hostname = host.rsplit(":", 1)[0].strip("[]")
+    if hostname not in ALLOWED_HOSTS:
+        return JSONResponse(status_code=403, content={"detail": "仅允许本机访问"})
+    return await call_next(request)
+
+
+app.include_router(contacts.router)
+app.include_router(search.router)
+app.include_router(imports.router)
+app.include_router(wechat.router)
+app.include_router(notes.router)
+app.include_router(privacy.router)
+app.include_router(lock.router)
+app.include_router(extract.router)
+app.include_router(followups.router)
+app.include_router(audio.router)
+app.include_router(model.router)
+app.include_router(demo.router)
+app.include_router(data.router)
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+
+
+if DIST.is_dir():
+    app.mount("/assets", StaticFiles(directory=str(DIST / "assets")), name="assets")
+
+    @app.get("/{full_path:path}")
+    def spa(full_path: str):
+        if full_path.startswith("api/"):
+            return JSONResponse(status_code=404, content={"detail": "接口不存在"})
+        if full_path:
+            candidate = (DIST / full_path).resolve()
+            if candidate.is_file() and DIST.resolve() in candidate.parents:
+                return FileResponse(candidate)
+        return FileResponse(
+            DIST / "index.html",
+            headers={"Cache-Control": "no-store, must-revalidate"},
+        )
+
+else:
+
+    @app.get("/")
+    def no_ui():
+        return JSONResponse(
+            status_code=404,
+            content={"detail": "前端未构建，请先在 frontend 目录执行 npm run build"},
+        )

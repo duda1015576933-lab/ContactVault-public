@@ -1,0 +1,786 @@
+﻿/* =========================================================
+   本轮体验修复：批量、队列、44px 触控、窄屏卡片
+   ========================================================= */
+
+/* 统一内容右边缘：阅读面板、首页与联系人栅格同宽（1088） */
+.panel,
+.search-hero,
+.today-block {
+  max-width: 68rem;
+  width: 100%;
+}
+
+.empty-state,
+.empty {
+  margin-inline: auto;
+}
+
+/* 文件选择焦点要看得见 */
+.dropzone:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.dropzone input[type="file"]:focus-visible + span,
+.dropzone input[type="file"]:focus-visible ~ span {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 1024 左右仍保留两列，1920 时自然变三列 */
+.contact-grid {
+  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+}
+
+/* 卡片高度稳定：没有预览时也用占位文案，不再忽高忽低 */
+.contact-card__last {
+  min-height: 1.35em;
+}
+
+/* 批量选择 */
+.card-select {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+}
+
+.card-select input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+
+.batch-bar .meta {
+  flex-basis: 100%;
+}
+
+/* 今日：动作按钮 ≥44px，说明不挤成一团 */
+.today-row__actions .btn {
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.today-action {
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.15;
+}
+
+.today-action__hint {
+  color: var(--ink-muted);
+  font-size: 0.625rem;
+}
+
+.today-block__count small {
+  font-size: var(--text-2xs);
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.today-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  margin-bottom: var(--space-6);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.meta--undo {
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+.timeline-event--bare .message__text {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+/* 搜索 */
+.hit__jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: var(--space-1);
+  font-size: var(--text-2xs);
+  color: var(--accent-strong);
+}
+
+.fact-hit__quote {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* 搜索命中定位 */
+.message.is-highlight {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+  border-radius: var(--radius-xs);
+}
+
+.message.is-highlight:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 详情：来源小字与操作 */
+.stat__source {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.625rem;
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.profile-item__actions .link-btn {
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 抽人页 */
+.pick-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.pick-toolbar .search-box {
+  flex: 1 1 16rem;
+}
+
+.pick-foot {
+  padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+  margin-bottom: 0;
+}
+
+/* 队列 */
+.batch-start {
+  margin-bottom: var(--space-6);
+}
+
+.task-list {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.task {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.task__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.task__name {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.task__name:hover {
+  color: var(--accent-strong);
+}
+
+.task__status {
+  margin-left: auto;
+}
+
+.task__status--running,
+.task__status--queued {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.task__status--done {
+  color: var(--ok, var(--accent-strong));
+}
+
+.task__status--error,
+.task__status--cancelled,
+.task__status--interrupted {
+  color: var(--seal);
+}
+
+.task .extract-progress__bar {
+  margin-top: var(--space-2);
+}
+
+/* 导入：高级路径与拖拽区 */
+.advanced-path {
+  margin: var(--space-4) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-4);
+}
+
+.advanced-path summary {
+  cursor: pointer;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.advanced-path[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+/* 设置：危险操作与偏好 */
+.danger-zone {
+  margin-top: var(--space-6);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--seal) 40%, var(--line));
+  border-radius: var(--radius-sm);
+}
+
+.danger-zone .field__label {
+  margin-bottom: var(--space-1);
+}
+
+.danger-zone .btn-row input {
+  flex: 1 1 14rem;
+}
+
+#preferences {
+  scroll-margin-top: 5rem;
+}
+
+/* 404 */
+.notfound {
+  padding: var(--space-16) 0;
+}
+
+/* 窄屏卡片压缩：三张卡一屏 → 五到六张 */
+@media (max-width: 640px) {
+  .contact-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .contact-card {
+    min-height: 0;
+    padding: var(--space-3) var(--space-4);
+    gap: var(--space-2);
+  }
+
+  .contact-card__alias,
+  .contact-card__tags {
+    display: none;
+  }
+
+  .contact-card__last {
+    display: none;
+  }
+
+  .contact-card__stats {
+    font-size: var(--text-2xs);
+  }
+
+  .today-row__actions {
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 400px) {
+  .contact-card {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .contact-card .avatar {
+    width: 2rem;
+    height: 2rem;
+    font-size: var(--text-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message.is-highlight {
+    scroll-behavior: auto;
+  }
+}
+
+/* =========================================================
+   界面硬伤巡检：对齐、粘性导航、移动工具条
+   ========================================================= */
+
+/* 硬伤-02：偏好三项等宽一行，标签/输入框同顶 */
+.prefs-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+
+.prefs-row .field {
+  gap: var(--space-1);
+}
+
+.prefs-row .field + .field {
+  margin-top: 0;
+}
+
+/* 小字默认不做过早换行：短说明尽量一行，长说明按语义平衡换行 */
+.panel__desc {
+  max-width: none;
+  text-wrap: pretty;
+}
+
+.field__hint,
+.char-count,
+.meta,
+.dropzone__hint,
+.today-block__desc {
+  text-wrap: pretty;
+}
+
+.prefs-row .field input {
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .prefs-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 硬伤-03：导航移出卡片后真正粘住 */
+.detail-nav {
+  top: 0;
+  z-index: 30;
+  margin: var(--space-2) 0 var(--space-4);
+  padding: var(--space-2);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-xs);
+}
+
+#detail-overview {
+  scroll-margin-top: 4.5rem;
+}
+
+@media (max-width: 900px) {
+  .detail-nav {
+    top: 56px;
+  }
+
+  .detail-nav__item {
+    padding: 0 var(--space-2);
+    font-size: var(--text-xs);
+  }
+}
+
+/* 硬伤-04：弹窗内边距 */
+.dialog__body--form {
+  padding: var(--space-6);
+  gap: var(--space-3);
+}
+
+.dialog__body--form .dialog__title {
+  margin-bottom: var(--space-1);
+}
+
+.dialog__foot--flush {
+  padding: 0;
+  border-top: 0;
+  background: transparent;
+  margin-top: var(--space-2);
+}
+
+/* 硬伤-05：记一笔单行表单 */
+.touch-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: nowrap;
+}
+
+.touch-form select {
+  width: 7.5rem;
+  flex: none;
+  min-height: var(--tap);
+}
+
+.touch-form input {
+  flex: 1 1 16rem;
+  min-width: 0;
+  min-height: var(--tap);
+}
+
+.touch-form .btn {
+  flex: none;
+  min-height: 2.875rem;
+}
+
+@media (max-width: 640px) {
+  .touch-form {
+    flex-wrap: wrap;
+  }
+
+  .touch-form select,
+  .touch-form .btn {
+    width: 100%;
+  }
+}
+
+/* 硬伤-06：今日列表右侧留白与基线 */
+.today-row {
+  padding-right: var(--space-3);
+}
+
+.today-row__actions {
+  padding-left: 1.125rem;
+}
+
+.today-action {
+  flex-direction: row;
+  gap: 0;
+}
+
+/* 硬伤-08：密钥输入与普通输入同高 */
+.secret-field input {
+  min-height: 2.875rem;
+}
+
+.secret-toggle {
+  top: 0.25rem;
+  bottom: 0.25rem;
+}
+
+/* 硬伤-09：字段筛选不再拉满整行 */
+.filter-select {
+  max-width: 22rem;
+}
+
+/* 选中态：filter-chip 之前只写了 aria-selected，按钮实际用 aria-pressed */
+.filter-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.provider-current {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  color: var(--ink-soft);
+}
+
+/* 星标优先等排序下拉：文字默认居中 */
+.sort-field select {
+  text-align: center;
+  text-align-last: center;
+}
+
+/* 搜索页四个控件统一样式：下拉也做成胶囊 */
+select.filter-chip {
+  min-height: var(--tap);
+  padding: 0 calc(var(--space-3) + 0.75rem) 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: 1;
+}
+
+.search-filters .filter-chip,
+.search-filters .chip-select {
+  width: 7.5rem;
+  min-width: 7.5rem;
+  text-align: center;
+}
+
+/* 原生 select 的选中文字在部分 Chromium 里不居中：用透明 select + 居中文本层 */
+.chip-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 7rem;
+  min-height: var(--tap);
+  padding: 0 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: 1;
+}
+
+.chip-select::after {
+  content: "";
+  position: absolute;
+  right: 0.9rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-1px);
+  pointer-events: none;
+}
+
+.chip-select:hover {
+  border-color: var(--control-border);
+}
+
+.chip-select:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.chip-select__value {
+  text-align: center;
+  pointer-events: none;
+}
+
+.chip-select__native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.sort-chip {
+  min-width: 9rem;
+  border-radius: var(--radius-xs);
+}
+
+@media (max-width: 640px) {
+  .list-tools .sort-field .chip-select {
+    width: 100%;
+  }
+
+  .sort-chip {
+    border-radius: var(--radius-xs);
+  }
+}
+
+/* 硬伤-14：404 居中 */
+.notfound {
+  min-height: 58vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: var(--space-3);
+}
+
+.notfound .btn-row {
+  justify-content: center;
+}
+
+/* 硬伤-16：事实操作默认收起，键盘/触屏仍可达 */
+.profile-item__actions {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.profile-item:hover .profile-item__actions,
+.profile-item:focus-within .profile-item__actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .profile-item__actions {
+    opacity: 1;
+  }
+}
+
+/* 归档视图：卡片上直接取消归档 */
+.card-unarchive {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 2;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.card-unarchive:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.contact-card--archived {
+  padding-bottom: 3.5rem;
+}
+
+/* 长页面回顶 */
+.backtop {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-soft);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.backtop:hover {
+  color: var(--accent-strong);
+  border-color: var(--accent);
+}
+
+@media (max-width: 900px) {
+  .backtop {
+    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* 硬伤-07：移动端工具条两列，筛选横向滚动避免孤项 */
+@media (max-width: 640px) {
+  .list-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .list-tools,
+  .list-toolbar .filter-bar {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .list-toolbar .filter-bar {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: var(--space-1);
+    scrollbar-width: none;
+  }
+
+  .list-toolbar .filter-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-chip {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .list-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .list-tools .sort-field {
+    grid-column: 1 / -1;
+  }
+
+  .list-tools .sort-field select {
+    width: 100%;
+    min-height: var(--tap);
+    text-align: center;
+    text-align-last: center;
+  }
+
+  .list-tools .btn {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--tap);
+    padding: 0 var(--space-2);
+    font-size: var(--text-2xs);
+    line-height: 1.25;
+    white-space: normal;
+    word-break: break-all;
+    text-align: center;
+  }
+}
+/* 联系人工具栏：下拉与「抽取队列」按钮统一为透明底 */
+.list-tools .chip-select {
+  background: transparent;
+  font-size: var(--text-xs);
+}
+
+.list-tools .chip-select:hover {
+  background: var(--surface-sunken);
+}
+
+/* 联系人筛选：五个胶囊独占一行，关系/排序下拉压缩长度 */
+.list-toolbar .filter-bar {
+  flex: 1 0 100%;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.list-toolbar .filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.list-tools .relation-chip {
+  width: 6.25rem;
+  min-width: 6.25rem;
+  padding: 0 0.75rem;
+  border-radius: var(--radius-xs);
+}
+
+.list-tools .sort-chip {
+  width: 10.5rem;
+  min-width: 10.5rem;
+  padding: 0 1.1rem;
+}
