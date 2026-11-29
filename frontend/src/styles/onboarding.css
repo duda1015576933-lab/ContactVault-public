@@ -1,7 +1,7 @@
-/* 首次使用：一张索引卡，三步竖排，不用通用 wizard 圆点。 */
+﻿/* 首次使用：一张索引卡，三步竖排，不用通用 wizard 圆点。 */
 .start-guide {
   position: relative;
-  padding: var(--space-7);
+  padding: var(--space-8);
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-sm);

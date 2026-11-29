@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   getDataStats,
@@ -243,9 +243,6 @@ export default function TodayPage() {
           <h2 className="start-guide__title" id="start-guide-title">
             三步，把聊天变成能用的档案
           </h2>
-          <p className="start-guide__lede">
-            不用一次导完所有历史。先放一小段最常聊的，看看画像是否准确，再加量。
-          </p>
           <ol className="start-steps">
             <li className="start-step">
               <span className="start-step__no" aria-hidden="true">
@@ -253,7 +250,6 @@ export default function TodayPage() {
               </span>
               <div>
                 <strong>导入聊天</strong>
-                <p>官方导出的文件最稳；微信目录直读属于高级功能，需要管理员权限。</p>
                 <Link className="btn btn-primary" to="/import">
                   <Icon name="import" size={16} />
                   去导入
@@ -266,8 +262,7 @@ export default function TodayPage() {
               </span>
               <div>
                 <strong>选模型</strong>
-                <p>本地 Ollama 免费、离线；云端更快更准，按量计费。先确认一个可用。</p>
-                <Link className="btn" to="/settings">
+                <Link className="btn btn-primary" to="/settings">
                   <Icon name="key" size={16} />
                   检查模型
                 </Link>
@@ -280,7 +275,7 @@ export default function TodayPage() {
               <div>
                 <strong>抽 20–30 位重要的人</strong>
                 <p>导入完成后，队列页会按星标、家人、最近联系优先挑人。</p>
-                <Link className="btn" to="/contacts/extract">
+                <Link className="btn btn-primary" to="/contacts/extract">
                   <Icon name="message" size={16} />
                   打开抽取队列
                 </Link>
