@@ -1,0 +1,38 @@
+[project]
+name = "contact-vault"
+version = "0.2.0"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi==0.115.6",
+  "uvicorn==0.34.0",
+]
+
+[project.optional-dependencies]
+audio = [
+  "silk-python==0.2.9",
+  "zstandard==0.25.0",
+  "faster-whisper>=1.0",
+]
+dev = [
+  "pytest==8.3.4",
+  "pytest-cov==7.1.0",
+  "httpx==0.28.1",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+omit = [
+  "app/wechat/vendor/*",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
