@@ -83,7 +83,7 @@ test("snooze action calls backend", async () => {
   expect(snooze).toHaveBeenCalledWith(9, 7);
 });
 
-test("quiet list shows last message context", async () => {
+test("quiet list shows only staleness, no last message quote", async () => {
   vi.spyOn(api, "getToday").mockResolvedValue({
     overdue: [],
     due_soon: [],
@@ -102,5 +102,5 @@ test("quiet list shows last message context", async () => {
   renderPage();
   await flushMount();
   expect(await screen.findByText("老同学")).toBeTruthy();
-  expect(screen.getByText(/好久不见/)).toBeTruthy();
+  expect(screen.queryByText(/好久不见/)).toBeNull();
 });

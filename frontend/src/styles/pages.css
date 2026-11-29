@@ -2521,6 +2521,7 @@ mark {
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
   color: var(--ink-muted);
+  white-space: nowrap;
 }
 
 .pick-foot {
@@ -2547,4 +2548,8 @@ mark {
   .app-foot {
     margin-bottom: 3.5rem;
   }
+}
+
+.panel__title--lg {
+  font-size: var(--text-xl);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getContacts, searchFacts, searchMessages, type FactHit, type SearchHit } from "../api";
 import { Icon } from "../components/Icon";
@@ -238,7 +238,7 @@ export default function SearchPage() {
       <PageHeader
         eyebrow="检索 · 联系人 / 原文"
         title="搜索"
-        lede="按关键词找某次聊到的细节，或者按画像字段找人：谁喜欢爬山、谁在广州。"
+        lede="按关键词找聊过的细节，也能按画像字段找人。"
       />
 
       <form
@@ -412,7 +412,7 @@ export default function SearchPage() {
 
       {status === "idle" && (
         <EmptyState
-          no="检索"
+          no=""
           title="按一句话里的细节，找回一个人"
           actions={
             <Link className="link-arrow" to="/contacts">
@@ -420,9 +420,7 @@ export default function SearchPage() {
               <Icon name="arrow-right" size={15} />
             </Link>
           }
-        >
-          切到「画像要点」可以按字段找人，比如「谁喜欢羽毛球」「谁在广州」。
-        </EmptyState>
+        />
       )}
 
       {status === "ready" && (

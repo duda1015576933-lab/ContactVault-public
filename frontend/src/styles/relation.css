@@ -34,6 +34,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  /* 行内留白：右侧下拉框不贴列表外框，左侧复选框也不贴边 */
+  padding: 0 var(--space-3) 0 var(--space-2);
 }
 
 .pick-row .pick-item {
@@ -43,12 +45,15 @@
 
 .pick-row__relation {
   flex: 0 0 auto;
+  width: auto;
+  min-width: 6em;
   min-height: 36px;
   padding: 0 var(--space-2);
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink-soft);
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
 .pick-head--relation {

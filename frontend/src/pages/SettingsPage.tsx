@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+﻿import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   disableLock,
   exportArchive,
@@ -22,7 +22,6 @@ import {
 } from "../api";
 import { Icon } from "../components/Icon";
 import { PageHeader } from "../components/PageHeader";
-import { useTheme } from "../hooks/useTheme";
 
 type Kind = "ollama" | "cloud";
 
@@ -32,7 +31,6 @@ interface Status {
 }
 
 export default function SettingsPage() {
-  const { theme, toggle } = useTheme();
   const [config, setConfig] = useState<ModelConfig | null>(null);
   const [kind, setKind] = useState<Kind>("ollama");
   const [baseUrl, setBaseUrl] = useState("");
@@ -341,7 +339,6 @@ export default function SettingsPage() {
       <PageHeader
         eyebrow="设置 · 本机"
         title="设置"
-        lede="模型、数据与外观都在这一页。数据只存在这台电脑上。"
       />
 
       {loading && <div className="skeleton skeleton--settings" aria-hidden="true" />}
@@ -352,7 +349,6 @@ export default function SettingsPage() {
             <div className="panel__head">
               <div>
                 <h2 className="panel__title">抽取模型</h2>
-                <p className="panel__desc">从聊天里抽要点用哪个模型。</p>
               </div>
               <div className="model-status-group">
                 <span className="pill" data-tone={config?.ollama_ready ? "ok" : "warn"}>
@@ -426,7 +422,7 @@ export default function SettingsPage() {
                 <span className="field__hint">
                   {config?.ollama_models?.length
                     ? "下面是从本机 ollama list 读到的模型，可直接选。"
-                    : "本机 Ollama 未连接时手动填写，名称以 ollama list 为准。"}
+                    : ""}
                 </span>
               </div>
             )}
@@ -691,9 +687,6 @@ export default function SettingsPage() {
                 <h2 className="panel__title" id="settings-prefs">
                   提醒偏好
                 </h2>
-                <p className="panel__desc">
-                  这些是全局默认值；单个联系人可以在详情页单独改。
-                </p>
               </div>
               {prefsSaved && <span className="pill" data-tone="ok">已保存</span>}
             </div>
@@ -850,39 +843,6 @@ export default function SettingsPage() {
                 </div>
               </div>
             )}
-          </section>
-
-          <section className="panel settings-section" aria-labelledby="settings-look">
-            <div className="panel__head">
-              <div>
-                <h2 className="panel__title" id="settings-look">
-                  外观
-                </h2>
-                <p className="panel__desc">深色模式在暗环境下更省眼。</p>
-              </div>
-            </div>
-            <div className="btn-row">
-              <button
-                type="button"
-                className="btn"
-                aria-pressed={theme === "light"}
-                onClick={() => {
-                  if (theme !== "light") toggle();
-                }}
-              >
-                浅色
-              </button>
-              <button
-                type="button"
-                className="btn"
-                aria-pressed={theme === "dark"}
-                onClick={() => {
-                  if (theme !== "dark") toggle();
-                }}
-              >
-                深色
-              </button>
-            </div>
           </section>
 
           <section className="panel settings-section" aria-labelledby="settings-about">

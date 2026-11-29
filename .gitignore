@@ -19,3 +19,6 @@ frontend/coverage/
 
 # 内部资产：核验报告、执行清单、分诊探针（不随公开库发布）
 .codearts/
+
+# 本地 UI 截图（体积大，不入库）
+docs/screenshots/*.png

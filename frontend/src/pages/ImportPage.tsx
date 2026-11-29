@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+﻿import { Link } from "react-router-dom";
 import {
   useEffect,
   useRef,
@@ -514,9 +514,6 @@ export default function ImportPage() {
           <div className="panel__head">
             <div>
               <h2 className="panel__title">从文件导入</h2>
-              <p className="panel__desc">
-                支持 csv 与 txt。先预览条数和字段映射，确认无误再入库。
-              </p>
             </div>
             <span className="chip-muted">支持 CSV / TXT</span>
           </div>
@@ -534,7 +531,7 @@ export default function ImportPage() {
                 autoComplete="off"
               />
               <span className="field__hint">
-                {pickedName ? `本次文件：${pickedName}` : "预览后仍可修改；导入后也能在详情页改姓名。"}
+                {pickedName ? `本次文件：${pickedName}` : ""}
               </span>
             </div>
           </div>
@@ -677,9 +674,6 @@ export default function ImportPage() {
           <div className="panel__head">
             <div>
               <h2 className="panel__title">读取微信目录</h2>
-              <p className="panel__desc">
-                扫描本机的 WeChat Files 或 xwechat_files，读取文本消息并增量归档。
-              </p>
             </div>
             <span className="chip chip--seal">
               <Icon name="lock" size={13} />
@@ -835,10 +829,7 @@ export default function ImportPage() {
         >
           <div className="panel__head">
             <div>
-              <h2 className="panel__title">手动记一笔</h2>
-              <p className="panel__desc">
-                见完面、通完电话，趁记得住的时候把关键细节写下来。
-              </p>
+              <h2 className="panel__title panel__title--lg">手动记一笔</h2>
             </div>
             {presetName && <span className="chip chip--accent">来自 {presetName} 的档案</span>}
           </div>
@@ -864,7 +855,7 @@ export default function ImportPage() {
               id="note-text"
               value={noteText}
               onChange={(event) => setNoteText(event.target.value)}
-              placeholder="例如：周六一起爬山，提到下个月要换工作，孩子今年上小学。"
+              placeholder="见完面、通完电话，趁记得住的时候把关键细节写下来。"
             />
             <span className="char-count">{noteText.length} 字</span>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>

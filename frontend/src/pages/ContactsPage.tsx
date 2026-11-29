@@ -15,7 +15,7 @@ import {
 } from "../api";
 import { Icon } from "../components/Icon";
 import { EmptyState, PageHeader } from "../components/PageHeader";
-import { followInfo, formatCount, formatDate, formatFacts, formatMessages, initials } from "../format";
+import { followInfo, formatDate, formatFacts, formatMessages, initials } from "../format";
 
 type Status = "loading" | "ready" | "error";
 
@@ -214,7 +214,6 @@ export default function ContactsPage() {
   const showSkeleton = status === "loading" && items.length === 0;
   const hasMore = items.length < total;
   const viewLabel = VIEWS.find((item) => item.id === view)?.label ?? "全部联系人";
-  const serviceCount = counts.service ?? 0;
 
   return (
     <section>
@@ -336,12 +335,7 @@ export default function ContactsPage() {
             autoComplete="off"
           />
         </div>
-        <span className="list-count">
-          共 <strong>{formatCount(total)}</strong> 位
-          {view === "people" && serviceCount > 0 && `（另有服务号 ${serviceCount} 位）`}
-          {counts.untouched ? ` · ${counts.untouched} 人待抽取` : ""}
-          {items.length < total && ` · 已显示 ${items.length}`}
-        </span>
+
       </div>
 
       {selectMode && (

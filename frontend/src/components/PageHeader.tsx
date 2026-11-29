@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+﻿import type { ReactNode } from "react";
 
 interface PageHeaderProps {
   eyebrow: string;
@@ -30,7 +30,7 @@ interface EmptyStateProps {
 export function EmptyState({ no = "NO ENTRIES", title, children, actions }: EmptyStateProps) {
   return (
     <div className="empty">
-      <span className="empty__no">{no}</span>
+      {no && <span className="empty__no">{no}</span>}
       <strong>{title}</strong>
       {children && <p>{children}</p>}
       {actions && <div className="empty__actions">{actions}</div>}

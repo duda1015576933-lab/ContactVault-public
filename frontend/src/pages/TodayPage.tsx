@@ -394,17 +394,7 @@ export default function TodayPage() {
             </span>
           </h2>
           <p className="today-block__desc">
-            超过 {quietDays} 天没消息的人，按最久未联系排序。这里只显示最久的 {quiet.length} 位
-            {quietTotal > quiet.length && (
-              <>
-                ，其余 {quietTotal - quiet.length} 位在{" "}
-                <Link className="link-arrow" to="/contacts?sort=stale">
-                  联系人页
-                  <Icon name="arrow-right" size={13} />
-                </Link>
-              </>
-            )}
-            。
+            超过 {quietDays} 天没消息的人，按最久未联系排序。
           </p>
           <ul className="today-list">
             {quiet.map((item) => (
@@ -412,11 +402,7 @@ export default function TodayPage() {
                 key={`quiet-${item.id}`}
                 id={item.id}
                 name={item.primary_name}
-                meta={
-                  item.last_text
-                    ? `${humanDays(item.days)}未联系 · 「${item.last_text}」`
-                    : `${humanDays(item.days)}未联系`
-                }
+                meta={`${humanDays(item.days)}未联系`}
                 tone="quiet"
                 cycleDays={item.has_cycle ? undefined : cycleDays}
                 snoozeDays={snoozeDays}

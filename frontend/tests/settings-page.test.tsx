@@ -53,14 +53,14 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-test("渲染模型、数据、偏好、安全、外观五个分区", async () => {
+test("渲染模型、数据、偏好、安全四个分区（外观已并入侧栏开关）", async () => {
   renderPage();
   expect(await screen.findByRole("heading", { name: "设置" })).toBeInTheDocument();
   expect(screen.getByText("抽取模型")).toBeInTheDocument();
   expect(screen.getAllByText(/数据/).length).toBeGreaterThan(0);
   expect(screen.getAllByText(/偏好|跟进/).length).toBeGreaterThan(0);
   expect(screen.getAllByText(/安全|应用锁/).length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/外观|主题/).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/外观|主题/)).toBeNull();
 });
 
 test("切换模型来源并保存、测试连通", async () => {
@@ -190,14 +190,6 @@ test("恢复备份：未输入确认词时禁用文件选择", async () => {
   expect(container.querySelector('input[type="file"]')).toBeDisabled();
 });
 
-test("外观：切换浅色与深色", async () => {
-  renderPage();
-  await screen.findByRole("heading", { name: "设置" });
-  fireEvent.click(screen.getByRole("button", { name: "深色" }));
-  expect(screen.getByRole("button", { name: "深色" })).toHaveAttribute("aria-pressed", "true");
-  fireEvent.click(screen.getByRole("button", { name: "浅色" }));
-  expect(screen.getByRole("button", { name: "浅色" })).toHaveAttribute("aria-pressed", "true");
-});
 
 test("已启用锁时立即锁定", async () => {
   renderPage();
