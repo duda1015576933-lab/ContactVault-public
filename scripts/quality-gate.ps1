@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     ContactVault quality gate: backend pytest --cov, frontend vitest --coverage, N stability runs.
 .PARAMETER StabilityRuns
@@ -22,7 +22,7 @@
 param(
     [ValidateRange(1, 20)][int]$StabilityRuns = 5,
     [double]$BackendMinLine = 85.0,
-    [double]$FrontendMinLine = 78.0,
+    [double]$FrontendMinLine = 83.0,
     [double]$FrontendMinBranch = 49.0,
     [switch]$SkipStability,
     [switch]$CoverageOnly,

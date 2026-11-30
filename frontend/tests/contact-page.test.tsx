@@ -174,3 +174,41 @@ test("服务号标记与归档操作", async () => {
   fireEvent.click(screen.getByRole("button", { name: "归档" }));
   await waitFor(() => expect(archive).toHaveBeenCalled());
 });
+
+test("待确认批量：全部采纳只取硬事实，全部忽略取全部", async () => {
+  const groups = [
+    { field: "所在城市", count: 2, known: true, candidates: [{ id: 11, value: "广州" }, { id: 12, value: "深圳" }] },
+    { field: "活动偏好", count: 1, known: true, candidates: [{ id: 13, value: "爬山" }] },
+  ];
+  vi.spyOn(api, "getPendingGroups").mockResolvedValue({ groups } as never);
+  const bulk = vi.spyOn(api, "bulkDecide").mockResolvedValue({ updated: 2 } as never);
+  renderPage();
+  await screen.findByText("张三");
+
+  const accept = await screen.findByRole("button", { name: /全部采纳/ });
+  fireEvent.click(accept);
+  await waitFor(() => expect(bulk).toHaveBeenCalledWith([11, 12], "accept"));
+
+  const reject = screen.getByRole("button", { name: "全部忽略" });
+  fireEvent.click(reject);
+  await waitFor(() => expect(bulk).toHaveBeenCalledWith([11, 12, 13], "reject"));
+});
+
+test("导出 Markdown 触发下载", async () => {
+  const spy = vi.spyOn(api, "exportContactMarkdown").mockResolvedValue("张三.md");
+  renderPage();
+  await screen.findByText("张三");
+  fireEvent.click(screen.getByRole("button", { name: "导出 Markdown" }));
+  await waitFor(() => expect(spy).toHaveBeenCalledWith(1, "张三"));
+});
+
+test("批量采纳失败时给出提示", async () => {
+  vi.spyOn(api, "getPendingGroups").mockResolvedValue({
+    groups: [{ field: "所在城市", count: 1, known: true, candidates: [{ id: 21, value: "广州" }] }],
+  } as never);
+  vi.spyOn(api, "bulkDecide").mockRejectedValue(new Error("批量失败"));
+  renderPage();
+  await screen.findByText("张三");
+  fireEvent.click(await screen.findByRole("button", { name: /全部采纳/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("批量失败");
+});

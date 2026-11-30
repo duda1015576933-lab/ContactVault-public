@@ -1,4 +1,4 @@
-export type Relation = "family" | "friend" | "colleague" | "client" | "other";
+﻿export type Relation = "family" | "friend" | "colleague" | "client" | "other";
 
 export const RELATION_OPTIONS: { value: Relation; label: string }[] = [
   { value: "family", label: "家人" },
@@ -995,4 +995,38 @@ export function starBulk(ids: number[], starred = true): Promise<{ ok: boolean; 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ids, starred }),
   });
+}
+
+/** 崩溃/前端异常上报：只写本机 crash.log，不含聊天内容，失败静默。 */
+export function reportClientError(payload: {
+  message: string;
+  stack?: string;
+  url?: string;
+}): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>("/api/diagnostics/client-error", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+/** 导出单个联系人为 Markdown（本机生成）。 */
+export async function exportContactMarkdown(contactId: number, name: string): Promise<string> {
+  const res = await fetch(`/api/contacts/${contactId}/export.md`);
+  if (!res.ok) {
+    throw new Error(await readError(res));
+  }
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  const filename = encoded ? decodeURIComponent(encoded) : `${name}.md`;
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  return filename;
 }

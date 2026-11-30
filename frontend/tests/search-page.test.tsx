@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+﻿import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../src/api";
@@ -118,4 +118,54 @@ test("检索失败展示错误并可重试", async () => {
   renderPage();
   fireEvent.click(await screen.findByRole("button", { name: "忌口" }));
   expect(await screen.findByText("服务不可用")).toBeInTheDocument();
+});
+
+test("检索原文返回结果并切到画像要点", async () => {
+  const msgs = vi.spyOn(api, "searchMessages").mockResolvedValue({
+    items: [
+      { message_id: 1, contact_id: 1, contact_name: "样例甲", ts: "2026-01-02T10:00:00", text: "我在广州爬山" },
+    ],
+    total: 1,
+    contact_count: 1,
+    has_more: false,
+  } as never);
+  const facts = vi.spyOn(api, "searchFacts").mockResolvedValue({
+    items: [
+      { id: 1, contact_id: 1, contact_name: "样例甲", field: "所在城市", value: "广州", quote: "我在广州", observed_at: "2026-01-02T10:00:00", confidence: 0.9 },
+    ],
+    total: 1,
+    has_more: false,
+  } as never);
+
+  renderPage();
+  await screen.findByRole("heading", { name: "搜索" });
+  fireEvent.change(screen.getByPlaceholderText(/例如：爬山/), { target: { value: "爬山" } });
+  fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+  await waitFor(() => expect(msgs).toHaveBeenCalled());
+
+  fireEvent.click(screen.getByRole("button", { name: "画像要点" }));
+  await waitFor(() => expect(facts).toHaveBeenCalled());
+  expect(screen.getAllByText("所在城市").length).toBeGreaterThan(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "聊天原文" }));
+  await waitFor(() => expect(msgs.mock.calls.length).toBeGreaterThanOrEqual(2));
+});
+
+test("调整时间范围会重新检索", async () => {
+  const msgs = vi.spyOn(api, "searchMessages").mockResolvedValue({
+    items: [],
+    total: 0,
+    contact_count: 0,
+    has_more: false,
+  } as never);
+
+  renderPage();
+  await screen.findByRole("heading", { name: "搜索" });
+  fireEvent.change(screen.getByPlaceholderText(/例如：爬山/), { target: { value: "爬山" } });
+  fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+  await waitFor(() => expect(msgs).toHaveBeenCalled());
+
+  const range = screen.getByRole("combobox", { name: /时间|全部时间/ });
+  fireEvent.change(range, { target: { value: range.querySelector("option:not([value=''])")?.getAttribute("value") ?? "year" } });
+  await waitFor(() => expect(msgs.mock.calls.length).toBeGreaterThanOrEqual(2));
 });

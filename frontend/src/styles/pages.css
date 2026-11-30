@@ -331,6 +331,12 @@
   padding-bottom: var(--space-2);
 }
 
+/* 大档案性能：整日分组离屏时不参与布局/绘制，减少长列表首开卡顿 */
+.timeline-group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
+}
+
 .timeline::before {
   content: "";
   position: absolute;

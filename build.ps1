@@ -1,4 +1,4 @@
-param([switch]$NoZip)
+﻿param([switch]$NoZip)
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -10,6 +10,9 @@ Pop-Location
 
 Write-Host "2/3 package backend"
 & .\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean ContactVault.spec
+
+# 随包说明（EX-42）：放进冻结目录后再压缩，便携版与安装包都会带上
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "packaging\使用说明与免责.txt") -Destination (Join-Path $PSScriptRoot "dist\ContactVault\使用说明与免责.txt") -Force
 
 if (-not $NoZip) {
     Write-Host "3/3 zip release"

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
   cancelExtractTask,
   estimateExtract,
+  exportContactMarkdown,
   getContact,
   getExtractTask,
   startExtractTask,
@@ -118,6 +119,7 @@ export default function ContactPage() {
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   const [undoFact, setUndoFact] = useState<{ id: number } | null>(null);
   const [pendingOpen, setPendingOpen] = useState(false);
+  const [pendingBusy, setPendingBusy] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const [coverage, setCoverage] = useState<Coverage | null>(null);
   const [suggest, setSuggest] = useState<SuggestItem[]>([]);
@@ -293,6 +295,28 @@ export default function ContactPage() {
     bulkDecide([id], "accept")
       .then(() => loadFacts())
       .catch((err: Error) => setFactError(err.message || "操作失败"));
+  }
+
+  function exportMarkdown() {
+    if (!contact) return;
+    exportContactMarkdown(contact.id, contact.primary_name)
+      .then(() => setFactError(""))
+      .catch((err: Error) => setFactError(err.message || "导出失败"));
+  }
+
+  function decideAll(action: "accept" | "reject") {
+    const ids = pendingGroups
+      .filter((group) => (action === "accept" ? !isSoftPreferenceField(group.field) : true))
+      .flatMap((group) => group.candidates.map((item) => item.id));
+    if (!ids.length) {
+      setFactError(action === "accept" ? "没有可批量采纳的硬事实候选" : "没有可批量忽略的候选");
+      return;
+    }
+    setPendingBusy(true);
+    bulkDecide(ids, action)
+      .then(() => loadFacts())
+      .catch((err: Error) => setFactError(err.message || "操作失败"))
+      .finally(() => setPendingBusy(false));
   }
 
   function rejectGroup(group: PendingGroup) {
@@ -590,6 +614,9 @@ export default function ContactPage() {
             </button>
             <button type="button" className="btn btn-quiet" onClick={() => setTagsOpen(true)}>
               编辑姓名/标签/关系
+            </button>
+            <button type="button" className="btn btn-quiet" onClick={exportMarkdown}>
+              导出 Markdown
             </button>
             {contact.is_demo === 1 && (
               <button
@@ -1142,7 +1169,7 @@ export default function ContactPage() {
           </div>
         )}
 
-        {factError && <p className="meta">{factError}</p>}
+        {factError && (<p className="meta" role="alert">{factError}</p>)}
 
         {(profile?.total ?? 0) === 0 && pendingGroups.length === 0 && (
           <p className="meta">
@@ -1294,6 +1321,23 @@ export default function ContactPage() {
                 onClick={() => setPendingOpen((value) => !value)}
               >
                 {pendingOpen ? "收起" : "展开待确认"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={pendingBusy}
+                title="只采纳硬事实候选；软偏好候选保持待确认"
+                onClick={() => decideAll("accept")}
+              >
+                {pendingBusy ? "处理中…" : "全部采纳（硬事实）"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                disabled={pendingBusy}
+                onClick={() => decideAll("reject")}
+              >
+                全部忽略
               </button>
             </div>
             {softPendingFields.length > 0 && (

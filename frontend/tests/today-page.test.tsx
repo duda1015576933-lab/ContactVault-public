@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+﻿import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import * as api from "../src/api";
@@ -107,4 +107,42 @@ test("空态与读取失败重试", async () => {
   expect(await screen.findByText("今日提醒暂时读不出来")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
   unmount();
+});
+test("今日列表「稍后 7 天」调用延后接口", async () => {
+  vi.spyOn(api, "getToday").mockResolvedValue({
+    overdue: [],
+    due_soon: [
+      {
+        id: 3,
+        primary_name: "样例乙",
+        last_contact_at: "2026-11-01T09:00:00",
+        days: 20,
+        has_cycle: true,
+        due_in_days: 0,
+      },
+    ],
+    birthdays: [],
+    quiet: [],
+  } as never);
+  const snooze = vi.spyOn(api, "snoozeContact").mockResolvedValue({ snoozed_until: "2026-12-01" } as never);
+
+  renderPage();
+  await screen.findByText("样例乙");
+  fireEvent.click(screen.getByRole("button", { name: "稍后 7 天" }));
+  await waitFor(() => expect(snooze).toHaveBeenCalled());
+});
+
+test("空库显示三步引导与抽取入口", async () => {
+  vi.spyOn(api, "getToday").mockResolvedValue({
+    overdue: [],
+    due_soon: [],
+    birthdays: [],
+    quiet: [],
+  } as never);
+  vi.spyOn(api, "getDataStats").mockResolvedValue({ contacts: 0, messages: 0, facts: 0 } as never);
+
+  renderPage();
+  expect(await screen.findByText(/三步，把聊天变成能用的档案/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /打开抽取队列/ })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /去导入/ })).toBeInTheDocument();
 });

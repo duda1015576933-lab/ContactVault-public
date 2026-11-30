@@ -1,16 +1,18 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
 from dataclasses import asdict
 from datetime import datetime
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from app import db, relations
 from app.models import Contact
 from app.repo import contacts as rc
+from app.repo import facts as rf
 from app.repo import messages as rm
 
 router = APIRouter(prefix="/api/contacts", tags=["contacts"])
@@ -116,6 +118,67 @@ def lookup_contact(name: str, conn: sqlite3.Connection = Depends(get_conn)):
     found = rc.find_contact(conn, name)
     return {"exists": found is not None, "contact_id": found}
 
+
+def _md_escape(text: str) -> str:
+    return text.replace("|", "\\|").replace("\n", " ")
+
+
+@router.get("/{contact_id}/export.md")
+def export_contact_markdown(contact_id: int, conn: sqlite3.Connection = Depends(get_conn)) -> Response:
+    """把单个联系人导出成 Markdown（本机生成，不联网）。
+
+    用于换机/备份/分享给本人核对；只导出当前有效事实与最近 200 条消息。
+    """
+    contact = rc.get_contact(conn, contact_id)
+    if contact is None:
+        raise HTTPException(status_code=404, detail="联系人不存在")
+
+    profile = rf.grouped_current(conn, contact_id)
+    messages = rm.list_messages(conn, contact_id, limit=200, offset=0)
+
+    lines: list[str] = [f"# {contact.primary_name}", ""]
+    meta = [
+        ("关系", contact.relation),
+        ("标签", "、".join(contact.tags) or "—"),
+        ("别名", "、".join(contact.aliases) or "—"),
+        ("跟进周期", f"{contact.follow_cycle_days} 天" if contact.follow_cycle_days else "—"),
+        ("上次联系", contact.last_contact_at or "—"),
+        ("下次到期", contact.next_due_at or "—"),
+        ("消息数", str(contact.message_count)),
+    ]
+    lines.extend(f"- {key}：{value}" for key, value in meta)
+    lines.append("")
+
+    lines.append("## 画像要点")
+    if profile["total"]:
+        for module in profile["modules"]:
+            lines.append(f"### {module['module']}")
+            for entry in module["fields"]:
+                src = f"（原话：{entry['quote']}）" if entry.get("quote") else ""
+                lines.append(
+                    f"- **{entry['field']}**：{_md_escape(str(entry.get('value', '')))}"
+                    f" · {entry.get('observed_at', '')}{src}"
+                )
+            lines.append("")
+    else:
+        lines.extend(["还没有已确认的画像要点。", ""])
+
+    lines.append("## 最近消息（最新在前，最多 200 条）")
+    if messages:
+        for message in messages:
+            who = "我" if message.sender in {"me", "self", "我"} else contact.primary_name
+            lines.append(f"- {message.ts} · {who}：{_md_escape(message.text)}")
+    else:
+        lines.append("- 暂无消息")
+    lines.append("")
+
+    filename = quote(f"{contact.primary_name}.md".replace("/", "_").replace("\\\\", "_"))
+    body = "\n".join(lines)
+    return Response(
+        content=body,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
+    )
 
 @router.get("/{contact_id}")
 def get_contact(contact_id: int, conn: sqlite3.Connection = Depends(get_conn)):

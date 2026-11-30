@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,8 +7,9 @@ import anyio
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
-from app import db
+from app import db, diagnostics
 from app.extract import tasks as extract_tasks
 from app.repo import followups as repo_followups
 from app.wechat import importer as wechat_importer
@@ -68,6 +69,23 @@ app = FastAPI(title="ContactVault", lifespan=lifespan)
 
 LOCK_EXEMPT = {"/api/lock/status", "/api/lock/unlock", "/api/health"}
 
+# 未捕获异常/线程异常写入本机 crash.log（安装期或运行期都生效）
+diagnostics.install()
+
+
+class ClientErrorBody(BaseModel):
+    message: str
+    stack: str = ""
+    url: str = ""
+
+
+@app.exception_handler(Exception)
+async def log_unhandled(request: Request, exc: Exception):
+    diagnostics.log_exception(type(exc), exc, exc.__traceback__, f"http:{request.url.path}")
+    return JSONResponse(
+        status_code=500, content={"detail": "服务内部错误，详见本机数据目录下的 crash.log"}
+    )
+
 
 @app.middleware("http")
 async def require_unlock(request: Request, call_next):
@@ -107,6 +125,12 @@ app.include_router(audio.router)
 app.include_router(model.router)
 app.include_router(demo.router)
 app.include_router(data.router)
+
+
+@app.post("/api/diagnostics/client-error")
+def client_error(body: ClientErrorBody):
+    diagnostics.log_client_error(body.message, body.stack, body.url)
+    return {"ok": True}
 
 
 @app.get("/api/health")

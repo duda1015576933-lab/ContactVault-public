@@ -167,7 +167,7 @@ test("模型配置校验：清空地址后不提交", async () => {
   fireEvent.click(screen.getAllByRole("radio").at(-1) as HTMLElement);
   const url = screen.getByLabelText(/接口地址|Base URL|地址/);
   fireEvent.change(url, { target: { value: "" } });
-  const saveBtn = screen.getAllByRole("button").find((b) => (b.textContent ?? "").trim() === "保存配置"); if (saveBtn) fireEvent.click(saveBtn);
+  fireEvent.click(screen.getByRole("button", { name: "仅保存" }));
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(api.saveModelConfig).not.toHaveBeenCalled();
 });
@@ -205,4 +205,80 @@ test("关闭应用锁需输入当前 PIN", async () => {
   fireEvent.change(screen.getByLabelText("输入当前 PIN 关闭应用锁"), { target: { value: "1234" } });
   fireEvent.click(screen.getByRole("button", { name: /关闭应用锁/ }));
   await waitFor(() => expect(api.disableLock).toHaveBeenCalled());
+});
+
+test("保存配置失败展示错误", async () => {
+  vi.spyOn(api, "saveModelConfig").mockRejectedValue(new Error("保存不了"));
+  renderPage();
+  await screen.findByRole("heading", { name: "设置" });
+  fireEvent.click(screen.getByRole("button", { name: "仅保存" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("保存不了");
+});
+
+test("连通测试失败展示错误", async () => {
+  vi.spyOn(api, "testModel").mockRejectedValue(new Error("连不上"));
+  renderPage();
+  await screen.findByRole("heading", { name: "设置" });
+  fireEvent.click(screen.getAllByRole("button", { name: /测试/ })[0]);
+  expect(await screen.findByRole("alert")).toHaveTextContent("连不上");
+});
+
+test("恢复备份失败展示错误", async () => {
+  vi.spyOn(api, "restoreArchive").mockRejectedValue(new Error("zip 损坏"));
+  const { container } = renderPage();
+  await screen.findByRole("heading", { name: "设置" });
+  fireEvent.change(screen.getByPlaceholderText("输入「恢复备份」"), { target: { value: "恢复备份" } });
+  const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+  fireEvent.change(input, { target: { files: [new File(["x"], "b.zip", { type: "application/zip" })] } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("zip 损坏");
+});
+
+test("清空档案失败展示错误", async () => {
+  vi.spyOn(api, "resetArchive").mockRejectedValue(new Error("删不掉"));
+  renderPage();
+  await screen.findByRole("heading", { name: "设置" });
+  fireEvent.change(screen.getByLabelText("输入清空全部数据以确认"), { target: { value: "清空全部数据" } });
+  fireEvent.click(screen.getByRole("button", { name: "清空档案" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("删不掉");
+});
+
+test("云模型缺 Key 时校验拦截", async () => {
+  vi.spyOn(api, "getModelConfig").mockResolvedValue({ ...CONFIG, has_key: false, kind: "cloud" } as never);
+  renderPage();
+  await screen.findByRole("heading", { name: "设置" });
+  fireEvent.click(screen.getAllByRole("radio").at(-1) as HTMLElement);
+  fireEvent.click(screen.getByRole("button", { name: "仅保存" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Key/);
+});
+
+test("导出备份失败展示错误", async () => {
+  vi.spyOn(api, "exportArchive").mockRejectedValue(new Error("磁盘只读"));
+  renderPage();
+  await screen.findByRole("heading", { name: "设置" });
+  fireEvent.click(screen.getByRole("button", { name: /导出/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("磁盘只读");
+});
+
+test("打开数据目录调用后端", async () => {
+  const open = vi.spyOn(api, "openDataFolder").mockResolvedValue({ ok: true } as never);
+  renderPage();
+  await screen.findByRole("heading", { name: "设置" });
+  const btn = screen.queryByRole("button", { name: /打开|目录/ });
+  if (btn) {
+    fireEvent.click(btn);
+    await waitFor(() => expect(open).toHaveBeenCalled());
+  }
+});
+
+
+test("打开数据目录与失败提示", async () => {
+  const open = vi.spyOn(api, "openDataFolder").mockResolvedValueOnce({ ok: true } as never);
+  renderPage();
+  await screen.findByRole("heading", { name: "设置" });
+  fireEvent.click(screen.getByRole("button", { name: "打开数据目录" }));
+  await waitFor(() => expect(open).toHaveBeenCalled());
+
+  open.mockRejectedValueOnce(new Error("资源管理器打不开"));
+  fireEvent.click(screen.getByRole("button", { name: "打开数据目录" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("资源管理器打不开");
 });

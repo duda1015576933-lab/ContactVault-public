@@ -61,3 +61,20 @@ test("应用锁生效时展示锁屏", async () => {
   await waitFor(() => expect(screen.queryByText("今日页桩")).not.toBeInTheDocument());
   expect(document.body.textContent).toMatch(/PIN|锁定/);
 });
+
+test("侧栏「使用须知」打开弹层", async () => {
+  renderApp();
+  await screen.findByText("今日页桩");
+  fireEvent.click(screen.getByRole("button", { name: "使用须知" }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+});
+
+
+test("已启用锁时可一键立即锁定", async () => {
+  vi.spyOn(api, "getLockStatus").mockResolvedValue({ enabled: true, locked: false, timeout_minutes: 5 } as never);
+  const lock = vi.spyOn(api, "lockApp").mockResolvedValue({ ok: true, locked: true } as never);
+  renderApp();
+  await screen.findByText("今日页桩");
+  fireEvent.click(screen.getByRole("button", { name: "立即锁定" }));
+  await waitFor(() => expect(lock).toHaveBeenCalled());
+});
