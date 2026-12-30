@@ -282,3 +282,11 @@ test("打开数据目录与失败提示", async () => {
   fireEvent.click(screen.getByRole("button", { name: "打开数据目录" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("资源管理器打不开");
 });
+
+test("模型探测未返回时，本机数据与应用锁分区仍立即渲染", async () => {
+  vi.spyOn(api, "getModelConfig").mockReturnValue(new Promise(() => {}) as never);
+  renderPage();
+  expect(await screen.findByRole("heading", { name: "本机数据" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "应用锁" })).toBeInTheDocument();
+  expect(screen.getByLabelText("正在读取模型设置")).toBeInTheDocument();
+});

@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from app import config, db
 from app.api import lock as lock_api
 from app.api.contacts import get_conn
+from app.repo import followups as repo_followups
 from app.repo import settings as rs
 
 router = APIRouter(prefix="/api", tags=["privacy"])
@@ -260,6 +261,9 @@ async def restore_archive(
         finally:
             source.close()
         conn.commit()
+        db._migrate(conn)
+        conn.commit()
+        repo_followups.refresh_last_contact(conn)
         _prune_backups(backups)
     finally:
         try:

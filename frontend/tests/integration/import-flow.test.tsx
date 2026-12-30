@@ -194,12 +194,13 @@ describe("导入页集成", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("只支持 csv / txt 文件");
     expect(screen.queryByText(/已选择：chat\.txt/)).not.toBeInTheDocument();
 
-    // 预览 400（路径不存在）
+    // 预览 400（上传后服务端文件缺失）
     server.state.rejectUpload = false;
     server.state.rejectPreview = true;
-    fireEvent.change(screen.getByLabelText("文件路径"), {
-      target: { value: "C:\\missing.csv" },
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [new File(["x"], "missing.csv", { type: "text/csv" })] },
     });
+    await screen.findByText(/已选择：missing\.csv/);
     fireEvent.click(screen.getByRole("button", { name: "预览" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("找不到文件：C:\\missing.csv");
     expect(screen.queryByText("共 2 条")).not.toBeInTheDocument();

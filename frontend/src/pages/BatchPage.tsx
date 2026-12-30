@@ -29,6 +29,7 @@ export default function BatchPage() {
   const [pending, setPending] = useState(0);
   const [busyId, setBusyId] = useState("");
   const [provider, setProvider] = useState<"ollama" | "cloud" | null>(null);
+  const [includeSoft, setIncludeSoft] = useState(false);
   const [limit, setLimit] = useState(20);
   const [starting, setStarting] = useState(false);
   const [message, setMessage] = useState("");
@@ -73,6 +74,7 @@ export default function BatchPage() {
       limit: size,
       max_messages: 500,
       sort,
+      mode: includeSoft ? "full" : "facts_only",
     })
       .then((data) => {
         setMessage(
@@ -206,6 +208,14 @@ export default function BatchPage() {
             </select>
           </div>
         </div>
+        <label className="extract-mode-toggle">
+          <input
+            type="checkbox"
+            checked={includeSoft}
+            onChange={(event) => setIncludeSoft(event.target.checked)}
+          />
+          <span>同时抽取喜好与生活偏好（默认稳健档仅抽硬事实与近况）</span>
+        </label>
         <div className="btn-row">
           <button type="button" className="btn btn-primary" onClick={() => startQueue("pending")} disabled={starting}>
             {starting ? "排队中…" : `把最多 ${limit} 位待抽取的人排进队列`}

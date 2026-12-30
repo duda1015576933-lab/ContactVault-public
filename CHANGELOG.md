@@ -1,5 +1,31 @@
 ﻿# 变更记录
 
+## 0.3.0（2026-12-30）
+
+### 新增
+- 抽取稳健档开关：界面默认走 `facts_only`（仅抽基础档案、家庭、身体忌口与近况），勾选后可切回含 8 个软偏好字段的 `full` 模式；后端 API 缺省保持 `full` 兼容旧调用。
+- 文件与录音导入增强：支持多文件队列批量导入、`.md` 文件、WeChatMsg / MemoTrace / 留痕常见表头识别、按联系人列自动拆人（`split_by_contact`）、`self_sender` 发送方向校正，以及 `POST /api/audio/upload` 录音上传转写。
+- 微信直读异步任务化：新增 `POST /api/wechat/tasks`、`GET /api/wechat/tasks/{id}`、`POST /api/wechat/tasks/{id}/cancel`，展示阶段进度并支持取消；取消与异常路径均清理临时解密目录与 `keys*.json`。同步 `POST /api/wechat/import` 保持可用。
+- 今日页「很久没聊」加权排序与筛选：优先星标、已设关系、近一年内活跃对象；新增「只看星标与已设关系」开关和「按关系套用默认周期」按钮（`POST /api/contacts/cycle-by-relation`，家人/客户 30 天、朋友 60 天、同事 90 天，仅填补未设周期的联系人）。
+- 档案页闭环：支持「+ 添加要点」（`POST /api/contacts/{id}/facts`，`source_type='manual'`），以及点击聊天来源引用跳回原消息（不在当前页时自动 `around_id` 加载定位）。
+
+### 改进
+- 抽取质量：增加 6 条只读上文参考（`_locate` 仍限定当前分块）、已知画像注入提示词防重复、问答语境规则及 30 天归一化去重（保留数字与连字符编号差异）。
+- 手动笔记支持保存后直接提炼画像要点（`POST /api/notes/{event_id}/extract`）。
+- 设置页非阻塞渲染：本机数据、提醒偏好、应用锁分区先渲染，仅模型卡片等待探测；Ollama 本机探测超时从 5.0s 收紧至 0.8s。
+- 两字中文搜索合并 `count_messages` 与 `count_contacts` 为单次 SQL 扫描（`count_messages_and_contacts`）。
+- 数据库补充 3 个高频复合索引（`idx_messages_contact_ts`、`idx_facts_contact_status`、`idx_timeline_contact_ts`）；备份恢复后自动执行迁移与刷新最近联系时间。
+- 测试规模：后端 **756** 条、前端 **279** 条。
+
+### 修复
+- 微信 4.0 读取器增加 zstd（`\x28\xb5\x2f\xfd`）正文解压，联系人列表 `last_text` 过滤空串。
+- 统一档案页所有抽取入口的云端发送确认与预估口径，移除重复的 `<option value={0}>` 与旧版「用绝对路径导入（高级）」入口。
+- 头像首字 `initials()` 过滤零宽、控制与盲文空白字符，避免空白头像。
+- 启动脚本 `launcher.py` 支持 `CONTACTVAULT_NO_BROWSER=1`，便于自动化冒烟检查。
+
+### 交付物
+- `ContactVault-Setup-0.3.0.exe`、`ContactVault-win64.zip`（SHA-256 见 `SHA256SUMS.txt`）
+
 ## 0.2.0（2026-11-30）
 
 ### 新增

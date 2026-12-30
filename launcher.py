@@ -28,7 +28,8 @@ def main() -> None:
 
     from app.main import app
 
-    threading.Thread(target=open_browser, daemon=True).start()
+    if os.environ.get("CONTACTVAULT_NO_BROWSER") != "1":
+        threading.Thread(target=open_browser, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="info")
 
 

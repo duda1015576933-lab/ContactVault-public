@@ -154,6 +154,36 @@ def message_tables(message_db: Path) -> list[str]:
         conn.close()
 
 
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+
+
+def _decode_content(content: object) -> str:
+    """解码微信 4.0 message_content，支持 zstd 压缩字节流；损坏时安静降级为空串。"""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, (bytes, bytearray)):
+        raw = bytes(content)
+        if raw.startswith(ZSTD_MAGIC):
+            try:
+                import zstandard
+
+                decompressor = zstandard.ZstdDecompressor()
+                try:
+                    raw = decompressor.decompress(raw)
+                except zstandard.ZstdError:
+                    with decompressor.stream_reader(raw) as reader:
+                        raw = reader.read()
+            except Exception:  # noqa: BLE001 - 损坏压缩块不阻断整批导入
+                return ""
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return raw.decode("utf-8", errors="ignore")
+    return str(content)
+
+
 def read_messages(
     message_db: Path,
     index: dict[str, str],
@@ -180,12 +210,7 @@ def read_messages(
             for row in rows:
                 raw_type = int(row["local_type"] or 0) & 0xFF
                 sender = senders.get(int(row["real_sender_id"] or 0), "")
-                content = row["message_content"]
-                if isinstance(content, bytes):
-                    try:
-                        content = content.decode("utf-8")
-                    except UnicodeDecodeError:
-                        content = ""
+                content = _decode_content(row["message_content"])
                 result.append(
                     Message4(
                         talker=talker,
@@ -194,7 +219,7 @@ def read_messages(
                             timespec="seconds"
                         ),
                         kind=TYPE_MAP.get(raw_type, "other"),
-                        text=content or "",
+                        text=content,
                     )
                 )
             marks[table] = int(rows[-1]["local_id"]) if rows else low

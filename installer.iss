@@ -1,5 +1,5 @@
 #define MyAppName "人脉档案"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.3.0"
 #define MyAppPublisher "ContactVault"
 #define MyAppExeName "ContactVault.exe"
 

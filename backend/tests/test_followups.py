@@ -95,3 +95,72 @@ def test_touch_creates_timeline_event(tmp_data):
 def test_touch_missing_contact_returns_404(tmp_data):
     db.init_db()
     assert TestClient(app).post("/api/contacts/999/touch", json={"note": ""}).status_code == 404
+
+
+def test_quiet_contacts_weighted_order_and_important_filter(tmp_data):
+    db.init_db()
+    old_other = _contact("多年前陌生人")
+    recent_other = _contact("半年没聊普通人")
+    rel_friend = _contact("已设关系朋友")
+    starred = _contact("星标客户")
+    today_dt = date.today()
+    with db.connect() as conn:
+        conn.execute(
+            "update contacts set last_contact_at = ? where id = ?",
+            ((today_dt - timedelta(days=800)).isoformat() + "T10:00:00", old_other),
+        )
+        conn.execute(
+            "update contacts set last_contact_at = ? where id = ?",
+            ((today_dt - timedelta(days=180)).isoformat() + "T10:00:00", recent_other),
+        )
+        conn.execute(
+            "update contacts set last_contact_at = ?, relation = 'friend' where id = ?",
+            ((today_dt - timedelta(days=500)).isoformat() + "T10:00:00", rel_friend),
+        )
+        conn.execute(
+            "update contacts set last_contact_at = ?, is_starred = 1, relation = 'client' where id = ?",
+            ((today_dt - timedelta(days=120)).isoformat() + "T10:00:00", starred),
+        )
+        conn.commit()
+    client = TestClient(app)
+    all_quiet = client.get("/api/today").json()["quiet"]
+    assert [item["id"] for item in all_quiet] == [starred, rel_friend, recent_other, old_other]
+
+    imp = client.get("/api/today?important_only=1").json()
+    assert [item["id"] for item in imp["quiet"]] == [starred, rel_friend]
+    assert imp["quiet_total"] == 2
+
+
+def test_apply_relation_default_cycles_only_fills_missing(tmp_data):
+    db.init_db()
+    fam = _contact("家人未设周期")
+    cli = _contact("客户已有周期")
+    fri = _contact("朋友未设周期")
+    col = _contact("同事未设周期")
+    oth = _contact("其他未设周期")
+    ts = "2026-10-01T10:00:00"
+    with db.connect() as conn:
+        conn.execute("update contacts set relation='family', last_contact_at=? where id=?", (ts, fam))
+        conn.execute(
+            "update contacts set relation='client', follow_cycle_days=14, last_contact_at=? where id=?",
+            (ts, cli),
+        )
+        conn.execute("update contacts set relation='friend', last_contact_at=? where id=?", (ts, fri))
+        conn.execute("update contacts set relation='colleague', last_contact_at=? where id=?", (ts, col))
+        conn.execute("update contacts set relation='other', last_contact_at=? where id=?", (ts, oth))
+        conn.commit()
+    client = TestClient(app)
+    assert client.get("/api/today").json()["relation_cycle_candidates"] == 3
+    res = client.post("/api/contacts/cycle-by-relation")
+    assert res.status_code == 200
+    assert res.json() == {"updated": 3}
+    with db.connect() as conn:
+        cycles = {
+            r["id"]: (r["follow_cycle_days"], r["next_due_at"])
+            for r in conn.execute("select id, follow_cycle_days, next_due_at from contacts")
+        }
+    assert cycles[fam][0] == 30 and cycles[fam][1] is not None
+    assert cycles[cli][0] == 14
+    assert cycles[fri][0] == 60
+    assert cycles[col][0] == 90
+    assert cycles[oth][0] is None

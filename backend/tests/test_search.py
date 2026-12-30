@@ -52,3 +52,18 @@ def test_ten_thousand_messages_search_under_one_second():
         hits = rsearch.search_messages(conn, "爬山", limit=50)
         assert len(hits) == 50
         assert time.perf_counter() - t0 < 1.0
+
+
+
+def test_count_messages_and_contacts_matches_separate_counts():
+    with db.connect() as conn:
+        c1 = _seed(conn, "甲", ["去爬山", "爬山装备齐了"])
+        _seed(conn, "乙", ["周末爬山"])
+        for q in ("爬山", "爬山装备"):
+            merged = rsearch.count_messages_and_contacts(conn, q)
+            separate = (
+                rsearch.count_messages(conn, q),
+                rsearch.count_contacts(conn, q),
+            )
+            assert merged == separate
+        assert rsearch.count_messages_and_contacts(conn, "爬山", contact_id=c1) == (2, 1)

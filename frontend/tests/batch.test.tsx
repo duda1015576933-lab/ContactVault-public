@@ -209,6 +209,7 @@ describe("starting a batch", () => {
       limit: 50,
       max_messages: 500,
       sort: "pending",
+      mode: "facts_only",
     });
     expect(
       await screen.findByText("已排队 3 位（队列里现有 2 个）。跳过 1 位已在跑或已排队的。")
@@ -226,6 +227,23 @@ describe("starting a batch", () => {
       limit: 30,
       max_messages: 500,
       sort: "important",
+      mode: "facts_only",
+    });
+  });
+
+  test("checking soft preferences switches batch mode to full", async () => {
+    mockApi([]);
+    renderPage();
+    await screen.findByText("队列是空的");
+    fireEvent.click(screen.getByRole("checkbox", { name: /同时抽取喜好与生活偏好/ }));
+    fireEvent.click(screen.getByRole("button", { name: "先抽 30 位重要的人" }));
+    expect(spies.batchExtract).toHaveBeenCalledWith({
+      provider: null,
+      only_pending: true,
+      limit: 30,
+      max_messages: 500,
+      sort: "important",
+      mode: "full",
     });
   });
 

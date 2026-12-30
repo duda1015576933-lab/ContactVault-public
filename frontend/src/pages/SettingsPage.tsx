@@ -341,11 +341,19 @@ export default function SettingsPage() {
         title="设置"
       />
 
-      {loading && <div className="skeleton skeleton--settings" aria-hidden="true" />}
+      {loading && (
+        <section className="panel settings-section" aria-busy="true" aria-label="正在读取模型设置">
+          <div className="panel__head">
+            <div>
+              <h2 className="panel__title">抽取模型</h2>
+            </div>
+          </div>
+          <div className="skeleton skeleton--settings" aria-hidden="true" />
+        </section>
+      )}
 
       {!loading && (
-        <>
-          <form className="panel settings-section" onSubmit={handleSave} noValidate>
+        <form className="panel settings-section" onSubmit={handleSave} noValidate>
             <div className="panel__head">
               <div>
                 <h2 className="panel__title">抽取模型</h2>
@@ -561,6 +569,7 @@ export default function SettingsPage() {
               )}
             </div>
           </form>
+      )}
 
           <section className="panel settings-section" aria-labelledby="settings-data">
             <div className="panel__head">
@@ -851,7 +860,7 @@ export default function SettingsPage() {
                 <h2 className="panel__title" id="settings-about">
                   关于
                 </h2>
-                <p className="panel__desc">人脉档案 ContactVault 0.2.0 · 本机单机版</p>
+                <p className="panel__desc">人脉档案 ContactVault 0.3.0 · 本机单机版</p>
               </div>
             </div>
             <ul className="about-list">
@@ -873,8 +882,6 @@ export default function SettingsPage() {
               </button>
             </div>
           </section>
-        </>
-      )}
     </section>
   );
 }

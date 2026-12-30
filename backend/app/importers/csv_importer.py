@@ -8,17 +8,103 @@ from pathlib import Path
 from app.importers.base import ImportPreview, ParsedRow
 
 HEADER_ALIASES = {
-    "ts": ["时间", "日期", "msg_time", "create_time", "time", "date"],
-    "sender": ["发送人", "发信人", "昵称", "is_sender", "from", "sender"],
-    "text": ["内容", "消息", "msg", "str_content", "text", "message"],
+    "ts": [
+        "时间",
+        "日期",
+        "发送时间",
+        "消息时间",
+        "strtime",
+        "msg_time",
+        "create_time",
+        "timestamp",
+        "datetime",
+        "time",
+        "date",
+    ],
+    "sender": [
+        "发送人",
+        "发信人",
+        "发言人",
+        "发送者",
+        "昵称",
+        "is_sender",
+        "issender",
+        "sender_name",
+        "nickname",
+        "remark",
+        "from",
+        "sender",
+    ],
+    "text": [
+        "内容",
+        "消息",
+        "消息内容",
+        "正文",
+        "msg",
+        "str_content",
+        "strcontent",
+        "content",
+        "text",
+        "message",
+    ],
+    "contact": [
+        "联系人",
+        "会话",
+        "会话名",
+        "对话人",
+        "备注名",
+        "对方",
+        "talker",
+        "strtalker",
+        "contact",
+        "chat_name",
+    ],
 }
 
 TIME_FORMATS = [
     "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%dT%H:%M:%S",
     "%Y-%m-%d %H:%M",
     "%Y/%m/%d %H:%M:%S",
     "%Y/%m/%d %H:%M",
 ]
+
+
+def normalize_sender(raw: str, self_sender: str | None = None) -> str:
+    """将常见导出标志或用户指定的「我」归一为 me / them；未指定且无标志时保持原样。"""
+    text = (raw or "").strip()
+    if self_sender is not None and self_sender.strip():
+        return "me" if text == self_sender.strip() else "them"
+    low = text.lower()
+    if low in ("1", "true", "me", "self", "我", "自己"):
+        return "me"
+    if low in ("0", "false", "them", "对方"):
+        return "them"
+    return text
+
+
+def collect_senders(rows: list[ParsedRow], limit: int = 30) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for row in rows:
+        name = (row.sender or "").strip()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        out.append(name)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def collect_contacts(rows: list[ParsedRow]) -> list[dict]:
+    counts: dict[str, int] = {}
+    for row in rows:
+        name = (row.contact or "").strip()
+        if not name:
+            continue
+        counts[name] = counts.get(name, 0) + 1
+    return [{"name": name, "count": count} for name, count in counts.items()]
 
 
 def read_text(path: Path) -> tuple[str, str, list[str]]:
@@ -68,12 +154,17 @@ class CsvImporter:
     def _detect_mapping(self, first_row: list[str]) -> tuple[dict[str, str], bool]:
         lowered = [cell.strip().lower() for cell in first_row]
         mapping: dict[str, str] = {}
-        for key, aliases in HEADER_ALIASES.items():
+        used_idx: set[int] = set()
+        for key in ("ts", "sender", "text", "contact"):
+            aliases = [a.lower() for a in HEADER_ALIASES[key]]
             for idx, cell in enumerate(lowered):
-                if cell in [a.lower() for a in aliases]:
+                if idx in used_idx:
+                    continue
+                if cell in aliases:
                     mapping[key] = first_row[idx].strip()
+                    used_idx.add(idx)
                     break
-        has_header = len(mapping) == 3
+        has_header = all(k in mapping for k in ("ts", "sender", "text"))
         if not has_header:
             mapping = {"ts": "0", "sender": "1", "text": "2"}
         return mapping, has_header
@@ -82,7 +173,9 @@ class CsvImporter:
         lowered = [cell.strip().lower() for cell in first_row]
         resolved: dict[str, int] = {}
         for key, value in mapping.items():
-            name = value.strip().lower()
+            if value is None or not str(value).strip():
+                continue
+            name = str(value).strip().lower()
             if name in lowered:
                 resolved[key] = lowered.index(name)
             else:
@@ -107,6 +200,8 @@ class CsvImporter:
             contact_guess=path.stem,
             warnings=warnings,
             columns=first if has_header else ["0", "1", "2"],
+            senders=collect_senders(parsed),
+            contacts_detected=collect_contacts(parsed) if "contact" in indexes else [],
         )
 
     def parse(self, path: Path, mapping: dict[str, str]) -> list[ParsedRow]:
@@ -119,9 +214,14 @@ class CsvImporter:
 
     def _to_parsed(self, row: list[str], indexes: dict[str, int]) -> ParsedRow:
         def cell(key: str) -> str:
-            idx = indexes[key]
-            return row[idx].strip() if idx < len(row) else ""
+            idx = indexes.get(key)
+            if idx is None or idx >= len(row):
+                return ""
+            return row[idx].strip()
 
         return ParsedRow(
-            ts=normalize_time(cell("ts")), sender=cell("sender"), text=cell("text")
+            ts=normalize_time(cell("ts")),
+            sender=cell("sender"),
+            text=cell("text"),
+            contact=cell("contact"),
         )

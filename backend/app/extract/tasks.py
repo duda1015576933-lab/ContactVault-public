@@ -24,7 +24,7 @@ _log = logging.getLogger(__name__)
 
 COLUMNS = (
     "id, contact_id, status, total, done, inserted, pending, dropped, messages,"
-    " error, started_at, finished_at, since, batch_limit, provider, full, cancel_requested"
+    " error, started_at, finished_at, since, batch_limit, provider, full, cancel_requested, mode"
 )
 
 
@@ -49,6 +49,7 @@ def _row_to_dict(row) -> dict:
         "since": row["since"],
         "full": bool(row["full"]),
         "provider": row["provider"],
+        "mode": row["mode"] or "full",
     }
 
 
@@ -128,6 +129,7 @@ def _execute(
     full: bool,
     allow_fallback: bool,
     since_id: int | None,
+    mode: str = "full",
 ) -> None:
     with db.connect() as conn:
         _update(conn, task_id, status="running", started_at=_now())
@@ -177,6 +179,7 @@ def _execute(
                 progress=progress,
                 allow_fallback=allow_fallback,
                 since_id=since_id,
+                mode=mode,
             )
             if result.watermark:
                 rc.set_extracted_until(
@@ -291,6 +294,7 @@ def retry(task_id: str) -> dict | None:
             bool(row["full"]),
             True,
             None,
+            row["mode"] or "full",
         )
 
 
@@ -311,6 +315,7 @@ def start(
     full: bool = False,
     allow_fallback: bool = True,
     since_id: int | None = None,
+    mode: str = "full",
 ) -> dict:
     task_id = uuid.uuid4().hex[:12]
     with _LOCK, db.connect() as conn:
@@ -324,8 +329,8 @@ def start(
             return {**_row_to_dict(running), "duplicate": True}
         conn.execute(
             f"insert into extract_tasks({COLUMNS}) values"
-            " (?, ?, 'queued', 0, 0, 0, 0, 0, 0, '', '', '', ?, ?, ?, ?, 0)",
-            (task_id, contact_id, since, limit, choice, 1 if full else 0),
+            " (?, ?, 'queued', 0, 0, 0, 0, 0, 0, '', '', '', ?, ?, ?, ?, 0, ?)",
+            (task_id, contact_id, since, limit, choice, 1 if full else 0, mode),
         )
         conn.commit()
         row = conn.execute(
@@ -342,6 +347,7 @@ def start(
             full,
             allow_fallback,
             since_id,
+            mode,
         ),
     )
     return snapshot

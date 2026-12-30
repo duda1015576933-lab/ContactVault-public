@@ -41,7 +41,7 @@ test("渲染联系人卡片、关系与星标按钮", async () => {
   expect(screen.getByText(/别名 · 小张/)).toBeInTheDocument();
   expect(screen.getByText("示例")).toBeInTheDocument();
   expect(screen.getByText("同学")).toBeInTheDocument();
-  expect(screen.getByText(/今天到期|天后到期|正常|未记录/)).toBeInTheDocument();
+  expect(screen.getByText(/今天到期|天后到期|逾期|正常|未记录/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "星标 张三" })).toBeInTheDocument();
   expect(screen.getAllByText(/已显示/).length).toBeGreaterThan(0);
 });

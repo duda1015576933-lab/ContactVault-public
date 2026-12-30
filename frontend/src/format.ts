@@ -12,8 +12,10 @@ export interface FollowInfo {
   dueInDays: number | null;
 }
 
+const INVISIBLE_CHARS = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u2800\p{Cc}\p{Cf}]/gu;
+
 export function initials(name: string): string {
-  const trimmed = name.trim();
+  const trimmed = (name || "").replace(INVISIBLE_CHARS, "").trim();
   const first = trimmed ? Array.from(trimmed)[0] : "";
   return first ? first.toUpperCase() : "?";
 }

@@ -244,15 +244,17 @@ describe("mutation wrappers", () => {
       full: false,
       provider: null,
       since: null,
+      mode: "facts_only",
     });
 
-    await api.startExtractTask(3, { months: 6, max_messages: 100, full: true, provider: "ollama", since: "2024-01-01" });
+    await api.startExtractTask(3, { months: 6, max_messages: 100, full: true, provider: "ollama", since: "2024-01-01", mode: "full" });
     expect(bodyOf(2)).toEqual({
       months: 6,
       max_messages: 100,
       full: true,
       provider: "ollama",
       since: "2024-01-01",
+      mode: "full",
     });
 
     await api.cancelExtractTask("t1");

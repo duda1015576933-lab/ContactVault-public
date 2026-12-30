@@ -30,8 +30,12 @@ def _patch_brief_clock(monkeypatch, fixed: datetime) -> None:
         def now(cls, tz=None):
             return fixed
 
+    from app.repo import insight as _insight
+
     monkeypatch.setattr(_brief, "date", _Date)
     monkeypatch.setattr(_brief, "datetime", _DateTime)
+    monkeypatch.setattr(_insight, "date", _Date)
+    monkeypatch.setattr(_insight, "datetime", _DateTime)
 
 
 @pytest.fixture(autouse=True)

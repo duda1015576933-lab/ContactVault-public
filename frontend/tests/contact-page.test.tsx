@@ -212,3 +212,68 @@ test("批量采纳失败时给出提示", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /全部采纳/ }));
   expect(await screen.findByRole("alert")).toHaveTextContent("批量失败");
 });
+
+test("档案页：手动添加要点并支持点击引用跳转原消息", async () => {
+  vi.spyOn(api, "getFieldDefs").mockResolvedValue({
+    modules: ["基础档案"],
+    items: [{ field: "过敏", module: "基础档案", volatility: "stable", hint: "" }],
+  });
+  const createSpy = vi.spyOn(api, "createManualFact").mockResolvedValue({
+    id: 99,
+    status: "active",
+    duplicate: false,
+  });
+  const msgSpy = vi.spyOn(api, "getMessages").mockResolvedValue({
+    items: [
+      { id: 42, contact_id: 1, ts: "2026-11-01T10:00:00", sender: "them", text: "我对花生过敏" },
+    ],
+    next_offset: null,
+  });
+  vi.spyOn(api, "getProfile").mockResolvedValue({
+    total: 1,
+    expired_total: 0,
+    modules: [
+      {
+        module: "基础档案",
+        fields: [
+          {
+            id: 5,
+            field: "过敏",
+            value: "花生",
+            confidence: 0.95,
+            quote: "我对花生过敏",
+            observed_at: "2026-11-01T10:00:00",
+            source_id: 42,
+            source_type: "chat",
+            module: "基础档案",
+            volatility: "stable",
+            history_count: 0,
+            expired_count: 0,
+            history: [],
+          },
+        ],
+      },
+    ],
+  });
+
+  renderPage();
+  await screen.findByText("张三");
+
+  // 点击引用跳回原聊天消息（已在当前页，不应重复请求）
+  const quoteBtn = await screen.findByRole("button", { name: "「我对花生过敏」" });
+  fireEvent.click(quoteBtn);
+  expect(msgSpy).toHaveBeenCalledTimes(1);
+
+  // 手动添加要点
+  fireEvent.click(screen.getByRole("button", { name: "+ 添加要点" }));
+  fireEvent.change(await screen.findByLabelText("要点内容"), { target: { value: "海鲜" } });
+  fireEvent.change(screen.getByLabelText("备注或出处"), { target: { value: "当面聊到" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存要点" }));
+  await waitFor(() =>
+    expect(createSpy).toHaveBeenCalledWith(1, {
+      field: expect.any(String),
+      value: "海鲜",
+      quote: "当面聊到",
+    })
+  );
+});

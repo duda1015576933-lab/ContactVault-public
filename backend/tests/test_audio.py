@@ -38,18 +38,54 @@ def test_unsupported_suffix_raises(tmp_path):
     assert "不支持的音频格式" in str(ei.value)
 
 
-def test_api_transcribe_endpoint(tmp_path, tmp_data, monkeypatch):
+def test_api_transcribe_endpoint(tmp_data, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from app import db
+    from app import config, db
     from app.main import app
 
     db.init_db()
-    wav = tmp_path / "a.wav"
+    uploads = config.data_dir() / "uploads"
+    uploads.mkdir(parents=True, exist_ok=True)
+    wav = uploads / "a.wav"
     wav.write_bytes(b"RIFF0000")
     monkeypatch.setattr(asr, "_load_model", lambda size: FakeModel())
-    body = TestClient(app).post("/api/audio/transcribe", json={"path": str(wav)}).json()
-    assert body["text"] == "今天聊了换工作的事"
+    resp = TestClient(app).post("/api/audio/transcribe", json={"path": str(wav)})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["text"] == "今天聊了换工作的事"
+
+
+def test_api_audio_upload_and_whitelist(tmp_data, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import db
+    from app.api import audio as audio_api
+    from app.main import app
+
+    db.init_db()
+    client = TestClient(app)
+    monkeypatch.setattr(asr, "_load_model", lambda size: FakeModel())
+
+    # 越界绝对路径、穿越、UNC 一律 400
+    outside = tmp_path / "outside.wav"
+    outside.write_bytes(b"RIFF0000")
+    assert client.post("/api/audio/transcribe", json={"path": str(outside)}).status_code == 400
+    assert client.post("/api/audio/transcribe", json={"path": "../secret.wav"}).status_code == 400
+    assert client.post("/api/audio/transcribe", json={"path": "\\\\server\\share\\a.wav"}).status_code == 400
+
+    # 上传非法后缀 / 空文件 / 超限
+    assert client.post("/api/audio/upload?name=bad.exe", content=b"MZ").status_code == 400
+    assert client.post("/api/audio/upload?name=empty.wav", content=b"").status_code == 400
+    monkeypatch.setattr(audio_api, "AUDIO_UPLOAD_LIMIT", 4)
+    assert client.post("/api/audio/upload?name=big.wav", content=b"12345").status_code == 400
+    monkeypatch.setattr(audio_api, "AUDIO_UPLOAD_LIMIT", 50 * 1024 * 1024)
+
+    # 合法上传并转写
+    up = client.post("/api/audio/upload?name=meeting.wav", content=b"RIFF0000")
+    assert up.status_code == 200, up.text
+    tr = client.post("/api/audio/transcribe", json={"path": up.json()["path"]})
+    assert tr.status_code == 200, tr.text
+    assert tr.json()["text"] == "今天聊了换工作的事"
 
 
 def test_transcribe_file_accepts_injected_loader(tmp_path):

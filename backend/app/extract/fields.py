@@ -64,6 +64,22 @@ LEGACY_FIELDS = {
     "其他备注": "生活状况",
 }
 
+SOFT_PREFERENCE_MODULES = ("喜好", "生活状况")
+SOFT_PREFERENCE_FIELDS = frozenset(
+    name for name, module, *_ in FIELD_DEFS if module in SOFT_PREFERENCE_MODULES
+)
+EXTRACT_MODES = ("facts_only", "full")
+
+
+def is_soft_field(field: str) -> bool:
+    return field in SOFT_PREFERENCE_FIELDS
+
+
+def active_fields(include_soft: bool = True) -> list[str]:
+    if include_soft:
+        return list(FIELDS)
+    return [name for name in FIELDS if name not in SOFT_PREFERENCE_FIELDS]
+
 
 def module_of(field: str) -> str:
     if field in FIELD_META:
@@ -75,14 +91,20 @@ def ttl_of(field: str) -> int | None:
     return FIELD_META.get(field, {}).get("ttl_days")
 
 
-def prompt_fields() -> str:
+def prompt_fields(include_soft: bool = True) -> str:
     """给模型的字段清单，按模块分组，便于它先归类再落字段。"""
     lines: list[str] = []
     for module in MODULE_ORDER:
+        if not include_soft and module in SOFT_PREFERENCE_MODULES:
+            continue
         names = [name for name, m, *_ in FIELD_DEFS if m == module]
         lines.append(f"{module}：{'、'.join(names)}")
     return "；".join(lines)
 
 
-def field_hints() -> str:
-    return "；".join(f"{name}（{meta['hint']}）" for name, meta in FIELD_META.items())
+def field_hints(include_soft: bool = True) -> str:
+    return "；".join(
+        f"{name}（{meta['hint']}）"
+        for name, meta in FIELD_META.items()
+        if include_soft or name not in SOFT_PREFERENCE_FIELDS
+    )

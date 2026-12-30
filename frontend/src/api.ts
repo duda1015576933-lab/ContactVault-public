@@ -1,4 +1,4 @@
-﻿export type Relation = "family" | "friend" | "colleague" | "client" | "other";
+export type Relation = "family" | "friend" | "colleague" | "client" | "other";
 
 export const RELATION_OPTIONS: { value: Relation; label: string }[] = [
   { value: "family", label: "家人" },
@@ -31,6 +31,7 @@ export interface Contact {
 export interface Message {
   id: number;
   contact_id: number;
+
   ts: string;
   sender: string;
   text: string;
@@ -39,6 +40,7 @@ export interface Message {
 export interface SearchHit {
   message_id: number;
   contact_id: number;
+
   contact_name: string;
   ts: string;
   text: string;
@@ -53,6 +55,7 @@ export interface Meta {
 export interface Fact {
   id: number;
   contact_id: number;
+
   field: string;
   value: string;
   confidence: number;
@@ -273,6 +276,17 @@ export interface DueContact {
   next_due_at: string | null;
 }
 
+export function uploadAudio(file: File): Promise<{ path: string; name: string; size: number }> {
+  return fetch(`/api/audio/upload?name=${encodeURIComponent(file.name)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+  }).then(async (res) => {
+    if (!res.ok) throw new Error(await readError(res));
+    return res.json();
+  });
+}
+
 export function transcribeAudio(path: string): Promise<{ text: string; language: string }> {
   return request("/api/audio/transcribe", {
     method: "POST",
@@ -296,6 +310,8 @@ export interface QuietItem {
   last_contact_at: string;
   days: number;
   has_cycle: boolean;
+  is_starred?: boolean;
+  relation?: string;
   last_text?: string;
 }
 
@@ -309,10 +325,11 @@ export interface Today {
   quiet_limit: number;
   default_cycle_days: number;
   snooze_days: number;
+  relation_cycle_candidates?: number;
 }
 
-export function getToday(): Promise<Today> {
-  return request<Today>("/api/today");
+export function getToday(importantOnly = false): Promise<Today> {
+  return request<Today>(importantOnly ? "/api/today?important_only=1" : "/api/today");
 }
 
 export function getMessages(
@@ -347,6 +364,7 @@ export function batchExtract(body: {
   only_pending?: boolean;
   limit?: number;
   sort?: "pending" | "important";
+  mode?: ExtractMode;
 }): Promise<BatchResult> {
   return request<BatchResult>("/api/extract/batch", {
     method: "POST",
@@ -364,14 +382,22 @@ export function getExtractTasks(limit = 50): Promise<{
   return request(`/api/extract/tasks?limit=${limit}`);
 }
 
+export interface PreviewContactHit {
+  name: string;
+  count: number;
+  existing_id: number | null;
+}
+
 export interface PreviewResult {
   kind: string;
   total_rows: number;
-  sample: { ts: string; sender: string; text: string }[];
+  sample: { ts: string; sender: string; text: string; contact?: string }[];
   mapping: Record<string, string>;
   contact_guess: string | null;
   warnings: string[];
   columns: string[];
+  senders?: string[];
+  contacts_detected?: PreviewContactHit[];
 }
 
 export function previewImport(path: string): Promise<PreviewResult> {
@@ -388,10 +414,17 @@ export function commitImport(body: {
   contact_id: number | null;
   contact_name: string | null;
   new_contact?: boolean;
+  self_sender?: string | null;
+  split_by_contact?: boolean;
 }): Promise<{
   source_id: number;
-  contact_id: number;
+  contact_id: number | null;
+  contact_ids?: number[];
+
   created_contact: boolean;
+  contacts_created?: number;
+  contacts_updated?: number;
+  multi_contact?: boolean;
   ambiguous_existing: boolean;
   inserted: number;
   skipped: number;
@@ -437,10 +470,21 @@ export function importWechat(body: {
 }
 
 export function addNote(body: { contact_id: number | null; contact_name: string | null; text: string }) {
-  return request<{ event_id: number }>("/api/notes", {
+  return request<{ event_id: number; contact_id?: number }>("/api/notes", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+  });
+}
+
+export function extractNote(
+  eventId: number,
+  body?: { provider?: "ollama" | "cloud" | null; mode?: ExtractMode }
+): Promise<{ contact_id: number; event_id: number; inserted: number; pending: number; dropped: number }> {
+  return request(`/api/notes/${eventId}/extract`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
   });
 }
 
@@ -609,6 +653,8 @@ export interface ProfileField {
   volatility: string;
   history_count: number;
   expired_count: number;
+  source_id?: number | null;
+  source_type?: string;
   history: ProfileHistoryItem[];
 }
 
@@ -661,7 +707,10 @@ export interface ExtractEstimate {
   watermark: string | null;
 }
 
+export type ExtractMode = "facts_only" | "full";
+
 export interface ExtractScope {
+  mode?: ExtractMode;
   months?: number | null;
   max_messages?: number | null;
   full?: boolean;
@@ -677,6 +726,7 @@ function scopeQuery(scope?: ExtractScope): string {
   if (scope?.full) params.set("full", "true");
   if (scope?.provider) params.set("provider", scope.provider);
   if (scope?.since) params.set("since", scope.since);
+  if (scope?.mode) params.set("mode", scope.mode);
   const suffix = params.toString();
   return suffix ? `?${suffix}` : "";
 }
@@ -688,6 +738,7 @@ export function estimateExtract(contactId: number, scope?: ExtractScope): Promis
 export interface ExtractTask {
   id: string;
   contact_id: number;
+
   contact_name?: string;
   status: "queued" | "running" | "done" | "error" | "cancelled" | "interrupted";
   total: number;
@@ -710,6 +761,7 @@ months: scope?.months ?? 12,
       full: Boolean(scope?.full),
       provider: scope?.provider ?? null,
       since: scope?.since ?? null,
+      mode: scope?.mode ?? "facts_only",
     }),
   });
 }
@@ -804,6 +856,7 @@ export function getBrief(contactId: number): Promise<ContactBrief> {
 export interface FactHit {
   id: number;
   contact_id: number;
+
   contact_name: string;
   field: string;
   value: string;
@@ -1029,4 +1082,74 @@ export async function exportContactMarkdown(contactId: number, name: string): Pr
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
   return filename;
+}
+
+
+export interface WechatImportTask {
+  id: string;
+  status: "running" | "done" | "cancelled" | "error";
+  stage: string;
+  stage_label: string;
+  done: number;
+  total: number;
+  contacts: number;
+  messages: number;
+  skipped: number;
+  last_rowid?: number;
+  repaired?: boolean;
+  error: string;
+  duplicate?: boolean;
+}
+
+export function startWechatImportTask(body: {
+  account_dir: string;
+  key_hex: string | null;
+  repair_sender?: boolean;
+}): Promise<WechatImportTask> {
+  return request<WechatImportTask>("/api/wechat/tasks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function getWechatImportTask(taskId: string): Promise<WechatImportTask> {
+  return request<WechatImportTask>(`/api/wechat/tasks/${encodeURIComponent(taskId)}`);
+}
+
+export function cancelWechatImportTask(taskId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/wechat/tasks/${encodeURIComponent(taskId)}/cancel`, {
+    method: "POST",
+  });
+}
+
+export function applyRelationCycles(): Promise<{ updated: number }> {
+  return request<{ updated: number }>("/api/contacts/cycle-by-relation", {
+    method: "POST",
+  });
+}
+
+export function createManualFact(
+  contactId: number,
+  body: { field: string; value: string; quote?: string; observed_at?: string }
+): Promise<{ id: number; status: string; duplicate: boolean }> {
+  return request<{ id: number; status: string; duplicate: boolean }>(
+    `/api/contacts/${contactId}/facts`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export interface FieldDef {
+  field: string;
+  module: string;
+  volatility: string;
+  hint: string;
+}
+
+export function getFieldDefs(): Promise<{ items: FieldDef[]; modules: string[] }> {
+  return request<{ items: FieldDef[]; modules: string[] }>("/api/fields");
 }

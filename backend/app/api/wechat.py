@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from app.api.contacts import get_conn
 from app.repo import followups as rfu
 from app.repo import settings as rset
-from app.wechat import importer, keys, locator
+from app.wechat import importer, keys, locator, tasks as wx_tasks
 
 router = APIRouter(prefix="/api/wechat", tags=["wechat"])
 
@@ -116,6 +116,34 @@ def import_wechat(body: ImportBody, conn: sqlite3.Connection = Depends(get_conn)
         "last_rowid": summary.last_rowid,
         "repaired": body.repair_sender,
     }
+
+
+@router.post("/tasks")
+def start_wechat_task(body: ImportBody, conn: sqlite3.Connection = Depends(get_conn)):
+    _require_direct(conn)
+    try:
+        return wx_tasks.start_import(
+            body.account_dir, body.key_hex, repair_sender=body.repair_sender
+        )
+    except (locator.UnsupportedWeChatLayout, keys.WeChatKeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/tasks/{task_id}")
+def get_wechat_task(task_id: str, conn: sqlite3.Connection = Depends(get_conn)):
+    _require_direct(conn)
+    task = wx_tasks.get_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="任务不存在")
+    return task
+
+
+@router.post("/tasks/{task_id}/cancel")
+def cancel_wechat_task(task_id: str, conn: sqlite3.Connection = Depends(get_conn)):
+    _require_direct(conn)
+    if not wx_tasks.cancel_task(task_id):
+        raise HTTPException(status_code=404, detail="任务不存在或已结束")
+    return {"ok": True}
 
 
 @router.post("/cleanup-me-facts")

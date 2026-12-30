@@ -66,7 +66,7 @@ def undo_touch(
 
 
 @router.get("/today")
-def today(conn: sqlite3.Connection = Depends(get_conn)):
+def today(important_only: bool = False, conn: sqlite3.Connection = Depends(get_conn)):
     buckets = rfu.due_buckets(conn)
     days = _quiet_days(conn)
     try:
@@ -76,13 +76,20 @@ def today(conn: sqlite3.Connection = Depends(get_conn)):
     return {
         **buckets,
         "birthdays": rfu.birthdays_soon(conn),
-        "quiet": rfu.quiet_contacts(conn, days=days),
-        "quiet_total": rfu.quiet_total(conn, days=days),
+        "quiet": rfu.quiet_contacts(conn, days=days, important_only=important_only),
+        "quiet_total": rfu.quiet_total(conn, days=days, important_only=important_only),
         "quiet_days": days,
         "quiet_limit": 12,
         "default_cycle_days": rfu.default_cycle(conn),
         "snooze_days": snooze_days,
+        "relation_cycle_candidates": rfu.count_relation_cycle_candidates(conn),
     }
+
+
+@router.post("/contacts/cycle-by-relation")
+def apply_cycle_by_relation(conn: sqlite3.Connection = Depends(get_conn)):
+    """按关系为尚未设置周期的联系人套用默认周期。"""
+    return {"updated": rfu.apply_relation_default_cycles(conn)}
 
 
 @router.put("/contacts/{contact_id}/cycle")

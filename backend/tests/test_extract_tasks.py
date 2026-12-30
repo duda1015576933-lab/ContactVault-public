@@ -238,3 +238,22 @@ def test_enqueue_restarts_worker_after_exit(tmp_path, monkeypatch):
     tasks_module._enqueue("second", (1, None, None, None, False, True, None))
     assert tasks_module.queue_snapshot()["worker"] is True
     assert tasks_module.wait_idle(2.0)
+
+
+def test_batch_persists_facts_only_mode(tmp_data, monkeypatch):
+    from app.extract import tasks as tasks_module
+
+    db.init_db()
+    _, cid = _client_and_contact(10)
+    monkeypatch.setattr(tasks_module, "_enqueue", lambda *a, **k: None)
+    resp = TestClient(app).post(
+        "/api/extract/batch",
+        json={"ids": [cid], "mode": "facts_only"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["started"] == 1
+    with db.connect() as conn:
+        row = conn.execute(
+            "select mode from extract_tasks where contact_id = ?", (cid,)
+        ).fetchone()
+    assert row["mode"] == "facts_only"

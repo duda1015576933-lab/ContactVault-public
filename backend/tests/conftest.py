@@ -22,6 +22,7 @@ def _drain_task_queue(tmp_path):
     否则 worker 可能在库被删的瞬间写入，产生未处理线程异常。
     """
     from app.extract import tasks as tasks_module
+    from app.wechat import tasks as wechat_tasks
 
     def _clear() -> None:
         with tasks_module._QUEUE_COND:
@@ -30,10 +31,14 @@ def _drain_task_queue(tmp_path):
             tasks_module._QUEUE_COND.notify_all()
 
     _clear()
+    wechat_tasks.reset()
     yield
     _clear()
     if not tasks_module.wait_idle(10.0):
         raise AssertionError("后台抽取 worker 未在 10s 内空闲：用例收尾与线程生命期不匹配")
+    if not wechat_tasks.wait_idle(10.0):
+        raise AssertionError("后台微信导入 worker 未在 10s 内空闲：用例收尾与线程生命期不匹配")
+    wechat_tasks.reset()
 
 
 @pytest.fixture(autouse=True)

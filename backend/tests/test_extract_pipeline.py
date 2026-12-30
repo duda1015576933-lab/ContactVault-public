@@ -541,3 +541,157 @@ def test_run_drops_items_rejected_by_validate(conn):
     result = pipeline.run(conn, cid, provider)
     assert (result.inserted, result.dropped) == (1, 0)
     assert [fact["value"] for fact in rf.list_facts(conn, cid)] == ["吉他"]
+
+
+
+# ------------------------------------------------ v0.3.0: overlap / known / mode / dedupe / note
+
+
+def test_run_injects_overlap_context_without_extracting_from_it(conn):
+    rows = [
+        ("2024-03-01T10:00:00", "me", "你对什么过敏？"),
+        ("2024-03-01T10:01:00", "them", "我对海鲜过敏"),
+        ("2024-03-01T10:02:00", "them", "我在深圳上班"),
+    ]
+    cid = _seed(conn, rows)
+    provider = FakeProvider(
+        [
+            [
+                # 试图引用只读上文：不在本片内，必须被 _validate 拒绝
+                {"field": "过敏", "value": "海鲜过敏", "quote": "我对海鲜过敏", "confidence": 0.9},
+                {"field": "所在城市", "value": "深圳", "quote": "我在深圳上班", "confidence": 0.9},
+            ],
+            {"keep": [1]},
+        ]
+    )
+    result = pipeline.run(
+        conn,
+        cid,
+        provider,
+        since="2024-03-01T10:02:00",
+        allow_fallback=False,
+    )
+    assert len(provider.calls) == 2
+    user_prompt = provider.calls[0][1]
+    verify_prompt = provider.calls[1][1]
+    assert "【上文参考" in user_prompt
+    assert "你对什么过敏？" in user_prompt
+    assert "我对海鲜过敏" in user_prompt
+    assert "【本段待抽取对话】" in user_prompt
+    assert "你对什么过敏？" in verify_prompt
+    assert result.inserted == 1
+    assert [f["value"] for f in rf.list_facts(conn, cid)] == ["深圳"]
+
+
+def test_run_injects_known_profile_summary_and_skips_when_empty(conn):
+    cid = _seed(conn, [("2024-03-01T10:00:00", "them", "我下周去样例城市丙出差")])
+    empty_prov = FakeProvider([[]])
+    pipeline.run(conn, cid, empty_prov)
+    assert "【已知档案" not in empty_prov.calls[0][1]
+
+    rf.insert_fact(
+        conn, cid, "所在城市", "杭州", 0.95, "我在杭州", "2024-03-01T09:00:00", "active"
+    )
+    prov = FakeProvider([[]])
+    pipeline.run(conn, cid, prov)
+    assert "【已知档案" in prov.calls[0][1]
+    assert "所在城市：杭州" in prov.calls[0][1]
+
+
+def test_verify_facts_reads_context_rows_before_chunk_start():
+    context_rows = [
+        _row(1, "t1", "me", "你有什么忌口吗？"),
+        _row(2, "t2", "them", "去年试过一次"),
+    ]
+    chunk = [_row(3, "t3", "them", "不吃海鲜")]
+    facts = [{"field": "饮食忌口", "value": "不吃海鲜", "quote": "不吃海鲜", "message_id": 3}]
+    captured = {}
+
+    def complete(system, user):
+        captured["user"] = user
+        return '{"keep": [1]}'
+
+    provider = FakeProvider([])
+    provider.complete = complete
+    kept = pipeline._verify_facts(provider, chunk, facts, context_rows=context_rows)
+    assert len(kept) == 1
+    assert "你有什么忌口吗？" in captured["user"]
+    assert ">> 对方: 不吃海鲜" in captured["user"]
+
+
+def test_facts_only_mode_filters_soft_fields_in_prompt_and_validate(conn):
+    from app.extract import fields as fmeta
+
+    cid = _seed(conn, [("2024-03-01T10:00:00", "them", "我喜欢爬山，也在深圳工作")])
+    provider = FakeProvider(
+        [
+            [
+                {"field": "活动偏好", "value": "爬山", "quote": "我喜欢爬山", "confidence": 0.9},
+                {"field": "所在城市", "value": "深圳", "quote": "在深圳工作", "confidence": 0.9},
+            ]
+        ]
+    )
+    result = pipeline.run(conn, cid, provider, mode="facts_only")
+    system_prompt = provider.calls[0][0]
+    for soft in fmeta.SOFT_PREFERENCE_FIELDS:
+        assert soft not in system_prompt
+    assert result.inserted == 1
+    assert [(f["field"], f["value"]) for f in rf.list_facts(conn, cid)] == [("所在城市", "深圳")]
+
+
+def test_normalize_value_dedupes_synonyms_but_keeps_distinct_ids(conn):
+    cid = rc.create_contact(conn, "归一对象")
+    first = rf.insert_fact(conn, cid, "所在城市", "目前在深圳", 0.9, "q1", "2024-03-01T10:00:00", "active")
+    dup = rf.insert_fact(conn, cid, "所在城市", "深圳", 0.9, "q2", "2024-03-10T10:00:00", "active")
+    assert first is not None
+    assert dup is None
+
+    a = rf.insert_fact(conn, cid, "活动偏好", "甲-0", 0.9, "q3", "2024-03-01T10:00:00", "active")
+    b = rf.insert_fact(conn, cid, "活动偏好", "甲-1", 0.9, "q4", "2024-03-01T10:00:00", "active")
+    assert a is not None and b is not None and a != b
+
+
+def test_extract_note_endpoint_and_errors(tmp_data):
+    from fastapi.testclient import TestClient
+
+    from app.api import extract as extract_api
+    from app.main import app
+
+    db.init_db()
+    client = TestClient(app)
+    created = client.post(
+        "/api/notes",
+        json={"contact_name": "笔记对象", "text": "他说海鲜过敏，下周去样例城市丙出差"},
+    ).json()
+    event_id = created["event_id"]
+    contact_id = created["contact_id"]
+
+    assert client.post("/api/notes/99999/extract", json={}).status_code == 404
+    assert client.post(f"/api/notes/{event_id}/extract", json={"mode": "bad"}).status_code == 400
+
+    extract_api.set_provider(
+        FakeProvider(
+            [
+                [
+                    {"field": "过敏", "value": "海鲜过敏", "quote": "海鲜过敏", "confidence": 0.95},
+                    {"field": "活动偏好", "value": "爬山", "quote": "海鲜过敏", "confidence": 0.95},
+                ]
+            ]
+        )
+    )
+    try:
+        resp = client.post(f"/api/notes/{event_id}/extract", json={"mode": "facts_only"})
+    finally:
+        extract_api.set_provider(None)
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["contact_id"] == contact_id
+    assert body["inserted"] == 1
+
+    with db.connect() as conn:
+        facts = rf.list_facts(conn, contact_id)
+    assert len(facts) == 1
+    assert facts[0]["source_type"] == "note"
+    assert facts[0]["source_id"] == event_id
+    assert facts[0]["field"] == "过敏"

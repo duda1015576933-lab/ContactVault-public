@@ -146,3 +146,40 @@ test("空库显示三步引导与抽取入口", async () => {
   expect(screen.getByRole("link", { name: /打开抽取队列/ })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /去导入/ })).toBeInTheDocument();
 });
+
+test("很久没聊支持只看星标与已设关系筛选，以及按关系套用默认周期", async () => {
+  const getTodaySpy = vi.spyOn(api, "getToday").mockResolvedValue({
+    overdue: [],
+    due_soon: [],
+    birthdays: [],
+    quiet: [
+      {
+        id: 10,
+        primary_name: "星标老友",
+        last_contact_at: "2025-01-01T10:00:00",
+        days: 200,
+        has_cycle: false,
+        is_starred: true,
+        relation: "friend",
+      },
+    ],
+    quiet_total: 1,
+    quiet_days: 90,
+    quiet_limit: 12,
+    default_cycle_days: 30,
+    snooze_days: 7,
+    relation_cycle_candidates: 2,
+  } as never);
+  vi.spyOn(api, "getDataStats").mockResolvedValue({ contacts: 2, messages: 10, facts: 1, db_bytes: 512 } as never);
+  const applySpy = vi.spyOn(api, "applyRelationCycles").mockResolvedValue({ updated: 2 });
+
+  renderPage();
+  expect(await screen.findByText("星标老友")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByLabelText("只看星标与已设关系"));
+  await waitFor(() => expect(getTodaySpy).toHaveBeenCalledWith(true));
+
+  fireEvent.click(screen.getByRole("button", { name: /按关系套用默认周期/ }));
+  await waitFor(() => expect(applySpy).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText("已为 2 位联系人套用默认周期。")).toBeInTheDocument();
+});

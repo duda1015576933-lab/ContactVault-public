@@ -33,8 +33,7 @@ def search(
         to_ts=to_ts,
         sort=sort,
     )
-    total = rsearch.count_messages(conn, q, contact_id=contact_id, from_ts=from_ts, to_ts=to_ts)
-    contact_count = rsearch.count_contacts(
+    total, contact_count = rsearch.count_messages_and_contacts(
         conn, q, contact_id=contact_id, from_ts=from_ts, to_ts=to_ts
     )
     return {

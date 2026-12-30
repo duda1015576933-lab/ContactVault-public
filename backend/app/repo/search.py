@@ -54,6 +54,40 @@ def search_messages(
     return [dict(r) for r in conn.execute(sql, params)]
 
 
+def count_messages_and_contacts(
+    conn: sqlite3.Connection,
+    q: str,
+    contact_id: int | None = None,
+    from_ts: str | None = None,
+    to_ts: str | None = None,
+) -> tuple[int, int]:
+    """一次查询同时返回命中消息数与去重联系人数，避免两字词 LIKE 扫两遍。"""
+    params: list[object] = []
+    if len(q.strip()) >= 3:
+        sql = (
+            "select count(*) as n, count(distinct m.contact_id) as c from messages_fts f"
+            " join messages m on m.id = f.message_id where messages_fts match ?"
+        )
+        params.append(_fts_query(q))
+    else:
+        sql = (
+            "select count(*) as n, count(distinct m.contact_id) as c"
+            " from messages m where m.text like ?"
+        )
+        params.append(f"%{q}%")
+    if contact_id is not None:
+        sql += " and m.contact_id = ?"
+        params.append(contact_id)
+    if from_ts:
+        sql += " and m.ts >= ?"
+        params.append(from_ts)
+    if to_ts:
+        sql += " and m.ts <= ?"
+        params.append(to_ts + "T23:59:59")
+    row = conn.execute(sql, params).fetchone()
+    return int(row["n"]), int(row["c"])
+
+
 def count_contacts(
     conn: sqlite3.Connection,
     q: str,

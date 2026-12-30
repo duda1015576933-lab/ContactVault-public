@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from app import db
 from app.api.contacts import get_conn
-from app.extract import factory, pipeline, tasks
+from app.extract import factory, fields as fmeta, pipeline, tasks
 from app.extract.provider import ExtractionError, LlmProvider
 from app.repo import brief as rbrief
 from app.repo import contacts as rc
@@ -30,6 +30,15 @@ class ExtractBody(BaseModel):
     full: bool = False
     provider: str | None = None  # ollama / cloud，留空按设置
     since: str | None = None  # 指定起点（补抽画像空档用）
+    mode: str = "full"  # facts_only / full
+
+
+def _validate_mode(mode: str) -> str:
+    if mode not in fmeta.EXTRACT_MODES:
+        raise HTTPException(
+            status_code=400, detail="mode 只支持 facts_only 或 full"
+        )
+    return mode
 
 
 def set_provider(provider: LlmProvider | None) -> None:
@@ -80,24 +89,35 @@ def estimate(
     max_messages: int | None = DEFAULT_MAX_MESSAGES,
     full: bool = False,
     provider: str | None = None,
+    since: str | None = None,
+    mode: str = "full",
     conn: sqlite3.Connection = Depends(get_conn),
 ):
     if rc.get_contact(conn, contact_id) is None:
         raise HTTPException(status_code=404, detail=f"联系人不存在：{contact_id}")
-    body = ExtractBody(months=months, max_messages=max_messages, full=full, provider=provider)
-    since, since_id, limit, allow_fallback = _window(conn, contact_id, body)
+    _validate_mode(mode)
+    body = ExtractBody(
+        months=months,
+        max_messages=max_messages,
+        full=full,
+        provider=provider,
+        since=since,
+        mode=mode,
+    )
+    eff_since, since_id, limit, allow_fallback = _window(conn, contact_id, body)
     cfg0 = factory.read_config(conn)
     kind = body.provider or cfg0["kind"]
     data = pipeline.estimate(
         conn,
         contact_id,
-        since,
+        eff_since,
         limit,
         full=body.full,
         provider_kind=kind,
         allow_fallback=allow_fallback,
         since_id=since_id,
     )
+    data["mode"] = body.mode
     data["watermark"] = rc.get_extracted_until(conn, contact_id)
     cfg = factory.read_config(conn)
     kind = body.provider or cfg["kind"]
@@ -118,6 +138,7 @@ def extract(
     conn: sqlite3.Connection = Depends(get_conn),
 ):
     body = body or ExtractBody()
+    mode = _validate_mode(body.mode)
     if rc.get_contact(conn, contact_id) is None:
         raise HTTPException(status_code=404, detail=f"联系人不存在：{contact_id}")
     if pipeline.count_rows(conn, contact_id) == 0:
@@ -151,6 +172,7 @@ def extract(
             full=body.full,
             allow_fallback=allow_fallback,
             since_id=since_id,
+            mode=mode,
         )
     except ExtractionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -174,11 +196,19 @@ def start_task(
     conn: sqlite3.Connection = Depends(get_conn),
 ):
     body = body or ExtractBody()
+    mode = _validate_mode(body.mode)
     if rc.get_contact(conn, contact_id) is None:
         raise HTTPException(status_code=404, detail=f"联系人不存在：{contact_id}")
     since, since_id, limit, allow_fallback = _window(conn, contact_id, body)
     return tasks.start(
-        contact_id, since, limit, body.provider, body.full, allow_fallback, since_id
+        contact_id,
+        since,
+        limit,
+        body.provider,
+        body.full,
+        allow_fallback,
+        since_id,
+        mode=mode,
     )
 
 
@@ -202,6 +232,7 @@ class BatchBody(BaseModel):
     only_pending: bool = True
     limit: int = 20
     sort: str = "pending"
+    mode: str = "full"
 
 
 @router.post("/extract/batch")
@@ -212,6 +243,7 @@ def extract_batch(body: BatchBody | None = None, conn: sqlite3.Connection = Depe
     让每个人都能先跑一轮，而不是永远卡在最大的几个人身上）。
     """
     body = body or BatchBody()
+    mode = _validate_mode(body.mode)
     ids = list(body.ids or [])
     if not ids:
         sql = (
@@ -254,6 +286,7 @@ def extract_batch(body: BatchBody | None = None, conn: sqlite3.Connection = Depe
         if not row["n"]:
             empty += 1
             continue
+        extra = {"mode": mode} if mode != "full" else {}
         task = tasks.start(
             contact_id,
             None,
@@ -262,6 +295,7 @@ def extract_batch(body: BatchBody | None = None, conn: sqlite3.Connection = Depe
             False,
             True,
             None,
+            **extra,
         )
         if task.get("duplicate"):
             skipped += 1
@@ -341,6 +375,73 @@ class BulkBody(BaseModel):
 class FactPatch(BaseModel):
     value: str | None = None
     status: str | None = None
+
+
+class FactCreateBody(BaseModel):
+    field: str
+    value: str
+    quote: str = ""
+    observed_at: str | None = None
+
+
+@router.post("/contacts/{contact_id}/facts")
+def create_fact(
+    contact_id: int, body: FactCreateBody, conn: sqlite3.Connection = Depends(get_conn)
+):
+    from app.extract import fields as fmeta
+
+    if rc.get_contact(conn, contact_id) is None:
+        raise HTTPException(status_code=404, detail=f"联系人不存在：{contact_id}")
+    if body.field not in fmeta.FIELDS:
+        raise HTTPException(status_code=400, detail="不支持的画像字段")
+    value = body.value.strip()
+    if not value:
+        raise HTTPException(status_code=400, detail="值不能为空")
+    obs = (body.observed_at or "").strip() or datetime.now().isoformat(timespec="seconds")
+    try:
+        datetime.fromisoformat(obs)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="时间格式不合法") from exc
+    quote = body.quote.strip()
+    fact_id = rf.insert_fact(
+        conn,
+        contact_id,
+        body.field,
+        value,
+        confidence=1.0,
+        quote=quote,
+        observed_at=obs,
+        status="active",
+        source_id=None,
+        source_type="manual",
+    )
+    if fact_id is not None:
+        return {"id": fact_id, "status": "active", "duplicate": False}
+
+    target_norm = rf.normalize_value(value)
+    rows = conn.execute(
+        "select id, value, quote from facts"
+        " where contact_id = ? and field = ? and status != 'deleted'"
+        " order by coalesce(observed_at, '') desc, id desc",
+        (contact_id, body.field),
+    ).fetchall()
+    for row in rows:
+        existing_val = row["value"]
+        if existing_val == value or (
+            target_norm and rf.normalize_value(existing_val) == target_norm
+        ):
+            if quote and not (row["quote"] or "").strip():
+                conn.execute(
+                    "update facts set status = 'active', quote = ? where id = ?",
+                    (quote, row["id"]),
+                )
+            else:
+                conn.execute(
+                    "update facts set status = 'active' where id = ?", (row["id"],)
+                )
+            conn.commit()
+            return {"id": int(row["id"]), "status": "active", "duplicate": True}
+    raise HTTPException(status_code=409, detail="重复要点未能定位")
 
 
 @router.post("/facts/bulk")

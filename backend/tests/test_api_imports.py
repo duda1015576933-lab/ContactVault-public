@@ -150,3 +150,74 @@ def test_upload_accepts_markdown_and_previews_as_txt(tmp_data):
 
 def test_upload_suffix_set_matches_detector():
     assert supported_suffixes() == UPLOAD_SUFFIXES
+
+
+def test_multi_contact_csv_preview_and_split_commit(tmp_data):
+    db.init_db()
+    client = TestClient(app)
+    csv_text = (
+        "联系人,StrTime,IsSender,StrContent\n"
+        "张三,2026-01-01 10:00:00,0,我下周去杭州\n"
+        "张三,2026-01-01 10:01:00,1,好的\n"
+        "李四,2026-01-02 09:00:00,0,我不吃香菜\n"
+    )
+    uploaded = client.post(
+        "/api/import/upload?name=all.csv",
+        content=csv_text.encode("utf-8"),
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert uploaded.status_code == 200
+    path = uploaded.json()["path"]
+
+    preview = client.post("/api/import/preview", json={"path": path}).json()
+    assert preview["mapping"]["contact"] == "联系人"
+    assert preview["mapping"]["ts"] == "StrTime"
+    assert {c["name"]: c["count"] for c in preview["contacts_detected"]} == {"张三": 2, "李四": 1}
+
+    committed = client.post(
+        "/api/import/commit",
+        json={"path": path, "mapping": preview["mapping"], "split_by_contact": True},
+    )
+    assert committed.status_code == 200, committed.text
+    data = committed.json()
+    assert data["multi_contact"] is True
+    assert data["contacts_created"] == 2
+    assert data["inserted"] == 3
+
+    items = client.get("/api/contacts?view=people").json()["items"]
+    names = {c["primary_name"] for c in items}
+    assert {"张三", "李四"} <= names
+    zhang = next(c for c in items if c["primary_name"] == "张三")
+    msgs = client.get(f"/api/contacts/{zhang['id']}/messages").json()["items"]
+    senders = {m["text"]: m["sender"] for m in msgs}
+    assert senders == {"我下周去杭州": "them", "好的": "me"}
+
+
+def test_commit_normalizes_self_sender(tmp_data):
+    db.init_db()
+    client = TestClient(app)
+    csv_text = (
+        "时间,发言人,消息内容\n"
+        "2026-01-01 10:00:00,小明,明天见面\n"
+        "2026-01-01 10:01:00,老王,没问题\n"
+    )
+    uploaded = client.post(
+        "/api/import/upload?name=laowang.csv",
+        content=csv_text.encode("utf-8"),
+        headers={"Content-Type": "application/octet-stream"},
+    ).json()
+    preview = client.post("/api/import/preview", json={"path": uploaded["path"]}).json()
+    assert preview["senders"] == ["小明", "老王"]
+
+    committed = client.post(
+        "/api/import/commit",
+        json={
+            "path": uploaded["path"],
+            "mapping": preview["mapping"],
+            "contact_name": "老王",
+            "self_sender": "小明",
+        },
+    ).json()
+    msgs = client.get(f"/api/contacts/{committed['contact_id']}/messages").json()["items"]
+    senders = {m["text"]: m["sender"] for m in msgs}
+    assert senders == {"明天见面": "me", "没问题": "them"}

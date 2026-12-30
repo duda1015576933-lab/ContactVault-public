@@ -72,7 +72,8 @@ create table if not exists extract_tasks(
   batch_limit integer,
   provider text,
   full integer not null default 0,
-  cancel_requested integer not null default 0
+  cancel_requested integer not null default 0,
+  mode text not null default 'full'
 );
 
 create table if not exists timeline_events(
@@ -110,6 +111,9 @@ create table if not exists import_runs(
 );
 
 create index if not exists idx_messages_contact on messages(contact_id, id);
+create index if not exists idx_messages_contact_ts on messages(contact_id, ts, id);
+create index if not exists idx_facts_contact_status on facts(contact_id, status, observed_at);
+create index if not exists idx_timeline_contact_ts on timeline_events(contact_id, ts);
 
 create virtual table if not exists messages_fts using fts5(
   text,
@@ -191,6 +195,32 @@ def _migrate(conn: sqlite3.Connection) -> None:
 
     if "valid_until" not in columns:
         conn.execute("alter table facts add column valid_until text")
+    task_columns = {
+        row["name"] for row in conn.execute("pragma table_info(extract_tasks)")
+    }
+    if task_columns and "mode" not in task_columns:
+        conn.execute(
+            "alter table extract_tasks add column mode text not null default 'full'"
+        )
+    msg_columns = {row["name"] for row in conn.execute("pragma table_info(messages)")}
+    if msg_columns:
+        conn.execute(
+            "create index if not exists idx_messages_contact_ts"
+            " on messages(contact_id, ts, id)"
+        )
+    if columns:
+        conn.execute(
+            "create index if not exists idx_facts_contact_status"
+            " on facts(contact_id, status, observed_at)"
+        )
+    timeline_columns = {
+        row["name"] for row in conn.execute("pragma table_info(timeline_events)")
+    }
+    if timeline_columns:
+        conn.execute(
+            "create index if not exists idx_timeline_contact_ts"
+            " on timeline_events(contact_id, ts)"
+        )
     _backfill_valid_until(conn)
 
 

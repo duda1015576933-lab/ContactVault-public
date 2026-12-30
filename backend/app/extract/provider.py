@@ -42,29 +42,45 @@ class LlmProvider(Protocol):
     def complete(self, system: str, user: str) -> str: ...
 
 
-SYSTEM_PROMPT = (
-    "你是信息抽取器。只输出一个 JSON 对象，形状固定为 "
-    '{"items": [{"field": 字段, "value": 事实值, "quote": 原文片段, "confidence": 0到1的数}]}。'
-    "不要输出解释或其他键。"
-    "field 必须从下列字段里选，先判断属于哪个大模块再落字段："
-    f"{prompt_fields()}。"
-    f"字段口径参考：{field_hints()}。"
-    "喜好必须细分到感官、审美、物质、社交、知识、活动、价值这七类之一，"
-    "不要输出笼统的「爱好」；一条消息里同时提到几类就分别输出几条。"
-    "喜好只抽长期稳定的偏好；对某件具体东西的一次性评价（如「这个封面好丑」「今天想吃炸鸡」）不要抽。"
-    "近况（正在忙的事、近期计划、健康状况）只抽对方明确说出的当前状态，"
-    "并尽量把时间点写进 value（如「下周去重庆」）。"
-    "只抽「对方:」开头的消息里说出的内容；「我:」开头的行只作上下文，"
-    "不要把「我」自己的城市、职业、健康、喜好记到对方头上。"
-    "对方消息里的「你」指的是我：像「你要去练车么」「你继续改一下」这种询问、要求、"
-    "对「你」的描述，都不是对方的事实，不要抽。只有对方用「我/我的」主动陈述自己时才可记。"
-    "疑问句、假设、玩笑、广告群发、服务号通知都不要抽。"
-    "value 是给人看的结论，控制在 20 字以内，不要复述推理过程，"
-    "不确定的地方宁可降低 confidence 也不要长篇解释。"
-    "quote 必须逐字复制用户给的聊天原文（含标点），不得改写或拼接；找不到原句就不要输出该条。"
-    "只抽取明确的事实，不推测。没有可抽的就输出 {\"items\": []}。"
-    "每次最多输出 8 条，优先最稳定、最具体的事实；宁可少抽，不要重复或猜测。"
-)
+def build_system_prompt(include_soft: bool = True) -> str:
+    soft_rule = (
+        "喜好必须细分到感官、审美、物质、社交、知识、活动、价值这七类之一，"
+        "不要输出笼统的「爱好」；一条消息里同时提到几类就分别输出几条。"
+        "喜好只抽长期稳定的偏好；对某件具体东西的一次性评价（如「这个封面好丑」「今天想吃炸鸡」）不要抽。"
+        if include_soft
+        else "本次只抽取客观档案、家庭、身体忌口、相处注意事项与近期动态，不要输出泛泛喜好或生活偏好。"
+    )
+    return (
+        "你是信息抽取器。只输出一个 JSON 对象，形状固定为 "
+        '{"items": [{"field": 字段, "value": 事实值, "quote": 原文片段, "confidence": 0到1的数}]}。'
+        "不要输出解释或其他键。"
+        "field 必须从下列字段里选，先判断属于哪个大模块再落字段："
+        f"{prompt_fields(include_soft)}。"
+        f"字段口径参考：{field_hints(include_soft)}。"
+        f"{soft_rule}"
+        "近况（正在忙的事、近期计划、健康状况）只抽对方明确说出的当前状态，"
+        "并尽量把时间点写进 value（如「下周去重庆」）。"
+        "只抽「对方:」开头的消息里说出的内容；「我:」开头的行只作上下文，"
+        "不要把「我」自己的城市、职业、健康、喜好记到对方头上。"
+        "若「我:」提出具体问题，而「对方:」在紧随其后的消息里直接给出明确回答（如地点、职业、计划、忌口等），"
+        "可结合上文提问理解含义并提取事实，但 quote 仍必须逐字摘自「对方:」的那条消息。"
+        "若输入包含【上文参考】区块，仅供理解语境，严禁从中抽取或引用原文。"
+        "若输入包含【已知档案】区块，已有且未变化的内容不要重复输出；仅输出新增、变更或更具体的事实。"
+        "对方消息里的「你」指的是我：像「你要去练车么」「你继续改一下」这种询问、要求、"
+        "对「你」的描述，都不是对方的事实，不要抽。只有对方用「我/我的」主动陈述或直接回答我提问时才可记。"
+        "疑问句、假设、玩笑、广告群发、服务号通知都不要抽。"
+        "value 是给人看的结论，控制在 20 字以内，不要复述推理过程，"
+        "不确定的地方宁可降低 confidence 也不要长篇解释。"
+        "quote 必须逐字复制用户给的聊天原文（含标点），不得改写或拼接；找不到原句就不要输出该条。"
+        '只抽取明确的事实，不推测。没有可抽的就输出 {"items": []}。'
+        "每次最多输出 8 条，优先最稳定、最具体的事实；宁可少抽，不要重复或猜测。"
+    )
+
+
+SYSTEM_PROMPT = build_system_prompt(True)
+
+
+OLLAMA_PROBE_TIMEOUT = 0.8
 
 
 class OllamaProvider:
@@ -77,7 +93,9 @@ class OllamaProvider:
     def healthy(self) -> bool:
         for _ in range(2):
             try:
-                resp = httpx.get(f"{self.base_url}/api/tags", timeout=5.0, trust_env=False)
+                resp = httpx.get(
+                    f"{self.base_url}/api/tags", timeout=OLLAMA_PROBE_TIMEOUT, trust_env=False
+                )
                 return resp.status_code == 200
             except Exception:  # noqa: BLE001
                 continue
@@ -85,7 +103,9 @@ class OllamaProvider:
 
     def list_models(self) -> list[str]:
         try:
-            resp = httpx.get(f"{self.base_url}/api/tags", timeout=5.0, trust_env=False)
+            resp = httpx.get(
+                f"{self.base_url}/api/tags", timeout=OLLAMA_PROBE_TIMEOUT, trust_env=False
+            )
             resp.raise_for_status()
             data = resp.json()
         except Exception:  # noqa: BLE001
@@ -198,6 +218,7 @@ VERIFY_SYSTEM_PROMPT = (
     "3. 玩笑、玩梗、翻译、角色扮演、临时昵称、一次性评价，都不算稳定事实。"
     "4. 反话、假设、疑问、广告、服务号通知，不算事实。"
     "5. 必须结合上下文判断，不能只看被引用的那一句。"
+    "6. 若对方是在直接回答「我」的提问且语境清晰，属于有效事实，应保留。"
     "只输出 JSON：{\"keep\": [保留的候选编号]}。不要输出理由或其他键。"
 )
 

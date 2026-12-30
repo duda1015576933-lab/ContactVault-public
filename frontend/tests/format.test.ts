@@ -29,6 +29,13 @@ describe("initials", () => {
     expect(initials("")).toBe("?");
     expect(initials("   ")).toBe("?");
   });
+
+  test("strips invisible and zero-width characters before picking first char", () => {
+    expect(initials("\u200B张三")).toBe("张");
+    expect(initials("\uFEFF\u2060李四")).toBe("李");
+    expect(initials("\u2800王五")).toBe("王");
+    expect(initials("\u200B\uFEFF\u2800")).toBe("?");
+  });
 });
 
 describe("parseDay / daysSince", () => {

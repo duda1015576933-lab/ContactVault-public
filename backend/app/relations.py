@@ -20,6 +20,13 @@ WINDOW_DAYS = {
     "other": 180,
 }
 
+DEFAULT_CYCLES: dict[str, int] = {
+    "family": 30,
+    "client": 30,
+    "friend": 60,
+    "colleague": 90,
+}
+
 EMPTY_TEXT = {
     "family": "最近一年没有新动态",
     "friend": "最近半年没有新动态",

@@ -356,3 +356,63 @@ test("删除画像要点后可撤销", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "撤销" }));
   await waitFor(() => expect(restore).toHaveBeenCalled());
 });
+
+test("云端模式下补抽最近 500 条与全量重抽都必须先弹确认", async () => {
+  vi.spyOn(api, "estimateExtract").mockResolvedValue({
+    messages: 500,
+    total_messages: 1200,
+    chunks: 4,
+    est_seconds: 16,
+    est_seconds_min: 12,
+    est_seconds_max: 20,
+    cold_start: false,
+    provider: { kind: "cloud", host: "api.deepseek.com", model: "deepseek-chat" },
+  } as never);
+  vi.spyOn(api, "getCoverage").mockResolvedValue({
+    needs_extract: true,
+    latest_fact_at: "2026-10-01T00:00:00",
+    total_messages: 1200,
+    suggested_limit: 500,
+    messages_since_fact: 500,
+  } as never);
+  const start = vi.spyOn(api, "startExtractTask").mockResolvedValue({
+    id: "t-cloud",
+    status: "running",
+    duplicate: false,
+    messages: 0,
+    inserted: 0,
+    pending: 0,
+    dropped: 0,
+  } as never);
+  vi.spyOn(api, "getExtractTask").mockResolvedValue({
+    id: "t-cloud",
+    status: "running",
+    messages: 0,
+    inserted: 0,
+    pending: 0,
+    dropped: 0,
+  } as never);
+
+  renderPage();
+  await screen.findByText("张三");
+
+  // 补抽最近 500 条 → 不能直接启动，必须弹出确认弹窗
+  fireEvent.click(await screen.findByRole("button", { name: /补抽最近 500 条/ }));
+  expect(start).not.toHaveBeenCalled();
+  expect(await screen.findByRole("alertdialog", { name: "抽取前的发送确认" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(start).not.toHaveBeenCalled();
+
+  // 切换到全量档 → 点击全量重抽 → 仍然全量重抽 → 仍必须弹出云端确认弹窗
+  fireEvent.click(screen.getByRole("checkbox", { name: /同时抽取喜好与生活偏好/ }));
+  fireEvent.click(screen.getByRole("button", { name: "全量重抽" }));
+  fireEvent.click(await screen.findByRole("button", { name: "仍然全量重抽" }));
+  expect(start).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "确认并开始" }));
+  await waitFor(() =>
+    expect(start).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ full: true, mode: "full" })
+    )
+  );
+});

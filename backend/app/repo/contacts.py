@@ -119,7 +119,7 @@ def list_contacts(
         " (select count(*) from facts f where f.contact_id = contacts.id and f.status = 'active')"
         " as fact_count,"
         " (select m.text from messages m where m.contact_id = contacts.id"
-        "  order by m.ts desc limit 1) as last_text"
+        "  and trim(m.text) != '' order by m.ts desc, m.id desc limit 1) as last_text"
         " from contacts where 1 = 1" + _filter_sql(view, include_demo)
     )
     params: list[object] = []

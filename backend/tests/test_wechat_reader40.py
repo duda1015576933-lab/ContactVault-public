@@ -107,3 +107,14 @@ def test_account_dir_with_underscore_keeps_direction(tmp_path):
     senders = reader40.sender_map(message)
     messages, _ = reader40.read_messages(message, index, senders, me=me)
     assert [m.is_sender for m in messages] == [True, False]
+
+
+
+def test_decode_zstd_compressed_message_and_corrupt_bytes():
+    import zstandard
+
+    compressed = zstandard.ZstdCompressor().compress("周末一起去爬山，记得带水".encode("utf-8"))
+    assert reader40._decode_content(compressed) == "周末一起去爬山，记得带水"
+    assert reader40._decode_content(b"\x28\xb5\x2f\xfdcorrupt-payload") == ""
+    assert reader40._decode_content(None) == ""
+    assert reader40._decode_content("普通文本") == "普通文本"

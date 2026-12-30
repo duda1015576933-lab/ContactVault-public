@@ -2,10 +2,12 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   cancelExtractTask,
+  createManualFact,
   estimateExtract,
   exportContactMarkdown,
   getContact,
   getExtractTask,
+  getFieldDefs,
   startExtractTask,
   getFacts,
   getEvents,
@@ -36,7 +38,9 @@ import {
   type SuggestItem,
   type ContactEvent,
   type ExtractEstimate,
+  type ExtractMode,
   type ExtractTask,
+  type FieldDef,
   type Message,
   type Profile,
 } from "../api";
@@ -118,6 +122,12 @@ export default function ContactPage() {
   const [draft, setDraft] = useState("");
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   const [undoFact, setUndoFact] = useState<{ id: number } | null>(null);
+  const [addingFact, setAddingFact] = useState(false);
+  const [fieldDefs, setFieldDefs] = useState<FieldDef[]>([]);
+  const [newFactField, setNewFactField] = useState("职业");
+  const [newFactValue, setNewFactValue] = useState("");
+  const [newFactQuote, setNewFactQuote] = useState("");
+  const [savingFact, setSavingFact] = useState(false);
   const [pendingOpen, setPendingOpen] = useState(false);
   const [pendingBusy, setPendingBusy] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
@@ -129,11 +139,21 @@ export default function ContactPage() {
   const [factError, setFactError] = useState("");
   const [estimate, setEstimate] = useState<ExtractEstimate | null>(null);
   const [providerChoice, setProviderChoice] = useState<"ollama" | "cloud" | null>(null);
+  const [includeSoft, setIncludeSoft] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmEstimate, setConfirmEstimate] = useState<ExtractEstimate | null>(null);
+  const [fullEstimate, setFullEstimate] = useState<ExtractEstimate | null>(null);
   const [cloudAcked, setCloudAcked] = useState(false);
-  const pendingFull = useRef(false);
+  const pendingScope = useRef<{
+    full?: boolean;
+    since?: string | null;
+    max_messages?: number | null;
+    months?: number | null;
+  }>({});
   const [task, setTask] = useState<ExtractTask | null>(null);
   const pollRef = useRef<number | null>(null);
+
+  const extractMode: ExtractMode = includeSoft ? "full" : "facts_only";
 
   function loadFacts() {
     getProfile(contactId)
@@ -216,17 +236,29 @@ export default function ContactPage() {
   }
 
   function runExtractScope(scope: {
+    full?: boolean;
     since?: string | null;
     max_messages?: number | null;
+    months?: number | null;
   }) {
     setFactError("");
     setFactBusy(true);
-    startExtractTask(contactId, {
-      provider: providerChoice,
-      max_messages: scope.max_messages ?? null,
-      months: scope.since ? null : 12,
-      since: scope.since ?? null,
-    })
+    const payload = scope.full
+      ? {
+          full: true,
+          months: null,
+          max_messages: null,
+          provider: providerChoice,
+          mode: extractMode,
+        }
+      : {
+          provider: providerChoice,
+          max_messages: scope.max_messages ?? 500,
+          months: scope.since ? null : (scope.months ?? 12),
+          since: scope.since ?? null,
+          mode: extractMode,
+        };
+    startExtractTask(contactId, payload)
       .then((started) => {
         setDuplicateNote(Boolean(started.duplicate));
         setTask(started);
@@ -240,42 +272,71 @@ export default function ContactPage() {
 
   function chooseProvider(kind: "ollama" | "cloud") {
     setProviderChoice(kind);
-    estimateExtract(contactId, { provider: kind })
+    estimateExtract(contactId, { provider: kind, mode: extractMode })
       .then(setEstimate)
       .catch(() => undefined);
   }
 
-  function runExtract(full = false) {
-    setFactError("");
-    setFactBusy(true);
-    const scope = full
-      ? { full: true, months: null, max_messages: null, provider: providerChoice }
-      : { provider: providerChoice };
-    startExtractTask(contactId, scope)
-      .then((started) => {
-        setDuplicateNote(Boolean(started.duplicate));
-        setTask(started);
-        pollTask(started.id);
-      })
-      .catch((err: Error) => {
-        setFactError(err.message || "抽取启动失败");
-        setFactBusy(false);
-      });
-  }
-
-  function requestExtract(full = false) {
-    if (estimate?.provider?.kind === "cloud" && !cloudAcked) {
-      pendingFull.current = full;
+  function requestExtract(scope: {
+    full?: boolean;
+    since?: string | null;
+    max_messages?: number | null;
+    months?: number | null;
+  } = {}) {
+    const activeKind = providerChoice ?? estimate?.provider?.kind;
+    if (activeKind === "cloud" && !cloudAcked) {
+      pendingScope.current = scope;
+      const estPromise = scope.full
+        ? Promise.resolve(fullEstimate).then((cached) =>
+            cached
+              ? cached
+              : estimateExtract(contactId, {
+                  full: true,
+                  months: null,
+                  max_messages: null,
+                  provider: providerChoice ?? "cloud",
+                  mode: extractMode,
+                })
+          )
+        : scope.since || scope.max_messages
+          ? estimateExtract(contactId, {
+              since: scope.since ?? null,
+              months: scope.since ? null : (scope.months ?? 12),
+              max_messages: scope.max_messages ?? 500,
+              provider: providerChoice ?? "cloud",
+              mode: extractMode,
+            })
+          : Promise.resolve(estimate);
+      setConfirmEstimate(scope.full ? (fullEstimate ?? estimate) : estimate);
       setConfirmOpen(true);
+      estPromise
+        .then((next) => {
+          if (next) setConfirmEstimate(next);
+        })
+        .catch(() => undefined);
       return;
     }
-    runExtract(full);
+    runExtractScope(scope);
+  }
+
+  function openFullConfirm() {
+    setConfirmFull(true);
+    estimateExtract(contactId, {
+      full: true,
+      months: null,
+      max_messages: null,
+      provider: providerChoice,
+      mode: extractMode,
+    })
+      .then(setFullEstimate)
+      .catch(() => setFullEstimate(null));
   }
 
   function confirmCloud() {
     setCloudAcked(true);
     setConfirmOpen(false);
-    runExtract(pendingFull.current);
+    setConfirmEstimate(null);
+    runExtractScope(pendingScope.current);
   }
 
   function cancelTask() {
@@ -344,6 +405,73 @@ export default function ContactPage() {
         loadFacts();
       })
       .catch((err: Error) => setFactError(err.message || "保存失败"));
+  }
+
+  function openAddFact() {
+    setAddingFact((prev) => {
+      const next = !prev;
+      if (next && fieldDefs.length === 0) {
+        getFieldDefs()
+          .then((res) => {
+            setFieldDefs(res.items);
+            if (res.items.length > 0 && !res.items.some((f) => f.field === newFactField)) {
+              setNewFactField(res.items[0].field);
+            }
+          })
+          .catch(() => undefined);
+      }
+      return next;
+    });
+  }
+
+  function submitManualFact() {
+    const val = newFactValue.trim();
+    if (!val) {
+      setFactError("要点内容不能为空");
+      return;
+    }
+    setFactError("");
+    setSavingFact(true);
+    createManualFact(contactId, {
+      field: newFactField,
+      value: val,
+      quote: newFactQuote.trim(),
+    })
+      .then((res) => {
+        setAddingFact(false);
+        setNewFactValue("");
+        setNewFactQuote("");
+        if (res.duplicate) {
+          setFactError("已存在相同要点，已为你恢复/保留为当前有效。");
+        }
+        loadFacts();
+      })
+      .catch((err: Error) => setFactError(err.message || "添加要点失败"))
+      .finally(() => setSavingFact(false));
+  }
+
+  function jumpToMessage(messageId: number) {
+    const scrollToMsg = () => {
+      setHighlightId(messageId);
+      window.requestAnimationFrame(() => {
+        document.getElementById(`msg-${messageId}`)?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+      });
+    };
+    if (messages.some((m) => m.id === messageId)) {
+      scrollToMsg();
+      return;
+    }
+    getMessages(contactId, 0, messageId, 200)
+      .then((page) => {
+        setMessages(sortMessages(page.items));
+        setNextOffset(page.next_offset);
+        setMessagesStatus("ready");
+        scrollToMsg();
+      })
+      .catch((err: Error) => setFactError(err.message || "定位原消息失败"));
   }
 
   function removeFact(id: number) {
@@ -709,7 +837,6 @@ export default function ContactPage() {
                     {days} 天
                   </option>
                 ))}
-                <option value={0}>未设置（不提醒）</option>
               </select>
             </span>
           </div>
@@ -969,6 +1096,13 @@ export default function ContactPage() {
             </div>
             <button
               type="button"
+              className="btn btn-quiet"
+              onClick={openAddFact}
+            >
+              + 添加要点
+            </button>
+            <button
+              type="button"
               className="btn btn-primary"
               onClick={() => requestExtract()}
               disabled={factBusy}
@@ -978,13 +1112,95 @@ export default function ContactPage() {
             <button
               type="button"
               className="btn btn-quiet"
-              onClick={() => setConfirmFull(true)}
+              onClick={openFullConfirm}
               disabled={factBusy}
             >
               全量重抽
             </button>
           </div>
         </div>
+
+        {addingFact && (
+          <div className="notice manual-fact-form" role="group" aria-label="手动添加画像要点">
+            <div className="touch-form">
+              <select
+                aria-label="画像字段"
+                value={newFactField}
+                onChange={(event) => setNewFactField(event.target.value)}
+              >
+                {fieldDefs.length > 0 ? (
+                  Array.from(
+                    fieldDefs.reduce((map, def) => {
+                      const list = map.get(def.module) ?? [];
+                      list.push(def);
+                      map.set(def.module, list);
+                      return map;
+                    }, new Map<string, FieldDef[]>())
+                  ).map(([mod, defs]) => (
+                    <optgroup key={mod} label={mod}>
+                      {defs.map((def) => (
+                        <option key={def.field} value={def.field}>
+                          {def.field}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))
+                ) : (
+                  <>
+                    <option value="职业">职业</option>
+                    <option value="所在城市">所在城市</option>
+                    <option value="公司">公司</option>
+                    <option value="生日">生日</option>
+                    <option value="饮食忌口">饮食忌口</option>
+                    <option value="过敏">过敏</option>
+                    <option value="近期计划">近期计划</option>
+                  </>
+                )}
+              </select>
+              <input
+                aria-label="要点内容"
+                placeholder="例如：对花生过敏 / 刚搬到杭州"
+                value={newFactValue}
+                onChange={(event) => setNewFactValue(event.target.value)}
+              />
+              <input
+                aria-label="备注或出处"
+                placeholder="备注或原话（可选）"
+                value={newFactQuote}
+                onChange={(event) => setNewFactQuote(event.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={savingFact || !newFactValue.trim()}
+                onClick={submitManualFact}
+              >
+                {savingFact ? "保存中…" : "保存要点"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={() => setAddingFact(false)}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        )}
+
+        <label className="extract-mode-toggle">
+          <input
+            type="checkbox"
+            checked={includeSoft}
+            onChange={(event) => setIncludeSoft(event.target.checked)}
+          />
+          <span>
+            同时抽取喜好与生活偏好
+            <small className="meta">
+              （默认稳健档只抽基本档案、家庭、身体与近况，减少误判）
+            </small>
+          </span>
+        </label>
 
         {coverage?.needs_extract && (
           <p className="meta meta--warn">
@@ -996,7 +1212,7 @@ export default function ContactPage() {
               className="btn btn-quiet"
               disabled={factBusy}
               onClick={() =>
-                runExtractScope({
+                requestExtract({
                   since: coverage.latest_fact_at ?? undefined,
                   max_messages: coverage.suggested_limit || 500,
                 })
@@ -1013,49 +1229,52 @@ export default function ContactPage() {
           </p>
         )}
 
-        {confirmFull && estimate && (
-          <div className="notice" role="alertdialog" aria-label="全量重抽确认">
-            <Icon name="alert" size={17} />
-            <div>
-              <span className="notice__title">
-                将处理 {estimate.total_messages} 条消息 · {estimate.chunks} 段
-              </span>
-              预计 {Math.max(1, Math.round(estimate.est_seconds_min / 60))}–
-              {Math.max(1, Math.round(estimate.est_seconds_max / 60))} 分钟
-              {estimate.cold_start ? "（本地首次装载模型更慢）" : ""}。全量重抽会重新过一遍历史，
-              已存在的同值事实会被去重。
-              <div className="notice__actions">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => {
-                    setConfirmFull(false);
-                    runExtractScope({ max_messages: 500 });
-                  }}
-                >
-                  先抽最近 500 条
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setConfirmFull(false);
-                    runExtract(true);
-                  }}
-                >
-                  仍然全量重抽
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-quiet"
-                  onClick={() => setConfirmFull(false)}
-                >
-                  取消
-                </button>
+        {confirmFull && (fullEstimate ?? estimate) && (() => {
+          const shownEst = fullEstimate ?? estimate!;
+          return (
+            <div className="notice" role="alertdialog" aria-label="全量重抽确认">
+              <Icon name="alert" size={17} />
+              <div>
+                <span className="notice__title">
+                  将处理 {shownEst.total_messages} 条消息 · {shownEst.chunks} 段
+                </span>
+                预计 {Math.max(1, Math.round(shownEst.est_seconds_min / 60))}–
+                {Math.max(1, Math.round(shownEst.est_seconds_max / 60))} 分钟
+                {shownEst.cold_start ? "（本地首次装载模型更慢）" : ""}。全量重抽会重新过一遍历史，
+                已存在的同值事实会被去重。
+                <div className="notice__actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      setConfirmFull(false);
+                      requestExtract({ max_messages: 500 });
+                    }}
+                  >
+                    先抽最近 500 条
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setConfirmFull(false);
+                      requestExtract({ full: true });
+                    }}
+                  >
+                    仍然全量重抽
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    onClick={() => setConfirmFull(false)}
+                  >
+                    取消
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {estimate && (
           <p className="meta">
@@ -1144,30 +1363,36 @@ export default function ContactPage() {
           </div>
         )}
 
-        {confirmOpen && estimate?.provider && (
-          <div className="notice" role="alertdialog" aria-label="抽取前的发送确认">
-            <Icon name="alert" size={17} />
-            <div>
-              <span className="notice__title">
-                本次会把 {estimate.messages} 条聊天消息发送到 {estimate.provider.host}
-              </span>
-              用 {estimate.provider.model} 抽取要点，原始 JSON 与本机数据库都不会离开这台电脑。
-              只发送待抽取的聊天片段，不发送通讯录或录音。
-              <div className="notice__actions">
-                <button type="button" className="btn btn-primary" onClick={confirmCloud}>
-                  确认并开始
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-quiet"
-                  onClick={() => setConfirmOpen(false)}
-                >
-                  取消
-                </button>
+        {confirmOpen && (confirmEstimate ?? estimate)?.provider && (() => {
+          const shown = confirmEstimate ?? estimate!;
+          return (
+            <div className="notice" role="alertdialog" aria-label="抽取前的发送确认">
+              <Icon name="alert" size={17} />
+              <div>
+                <span className="notice__title">
+                  本次会把 {shown.messages} 条聊天消息发送到 {shown.provider!.host}
+                </span>
+                用 {shown.provider!.model} 抽取要点，原始 JSON 与本机数据库都不会离开这台电脑。
+                只发送待抽取的聊天片段，不发送通讯录或录音。
+                <div className="notice__actions">
+                  <button type="button" className="btn btn-primary" onClick={confirmCloud}>
+                    确认并开始
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    onClick={() => {
+                      setConfirmOpen(false);
+                      setConfirmEstimate(null);
+                    }}
+                  >
+                    取消
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {factError && (<p className="meta" role="alert">{factError}</p>)}
 
@@ -1218,7 +1443,19 @@ export default function ContactPage() {
                         {formatDate(item.observed_at)}
                       </time>
                     )}
-                    {item.quote && <span className="profile-item__quote">「{item.quote}」</span>}
+                    {item.quote &&
+                      (item.source_type === "chat" && item.source_id ? (
+                        <button
+                          type="button"
+                          className="profile-item__quote profile-item__quote--jump"
+                          title="定位到原聊天消息"
+                          onClick={() => jumpToMessage(item.source_id!)}
+                        >
+                          「{item.quote}」
+                        </button>
+                      ) : (
+                        <span className="profile-item__quote">「{item.quote}」</span>
+                      ))}
                     {item.history_count > 0 && (
                       <button
                         type="button"

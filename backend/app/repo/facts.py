@@ -1,11 +1,27 @@
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import datetime, timedelta
 
 from app.extract import fields as fmeta
 
 _FIELD_ORDER = {name: index for index, name in enumerate(fmeta.FIELDS)}
+_NORM_STRIP_RE = re.compile(r"[\s.,，。、；;：:！!？?（）()\[\]【】「」『』\"']+")
+_NORM_PREFIXES = ("目前在", "现在在", "目前", "现在", "正在", "喜欢", "爱", "在")
+
+
+def normalize_value(value: str) -> str:
+    """轻量归一化：去空白标点并剥离高频修饰前缀，绝不改动数字与连字符编号。"""
+    cleaned = _NORM_STRIP_RE.sub("", (value or "").strip()).lower()
+    if not cleaned:
+        return ""
+    stripped = cleaned
+    for prefix in _NORM_PREFIXES:
+        if stripped.startswith(prefix) and len(stripped) > len(prefix):
+            stripped = stripped[len(prefix) :]
+            break
+    return stripped or cleaned
 
 
 def _deadline(observed_at: str, field: str) -> str | None:
@@ -27,24 +43,31 @@ def insert_fact(
     observed_at: str,
     status: str,
     source_id: int | None = None,
+    source_type: str = "chat",
 ) -> int | None:
     cutoff = (datetime.fromisoformat(observed_at) - timedelta(days=30)).isoformat(timespec="seconds")
-    dup = conn.execute(
-        "select id from facts where contact_id = ? and field = ? and value = ?"
-        " and coalesce(observed_at, '') >= ?",
-        (contact_id, field, value, cutoff),
-    ).fetchone()
-    if dup:
-        return None
+    target_norm = normalize_value(value)
+    existing_rows = conn.execute(
+        "select value from facts where contact_id = ? and field = ?"
+        " and status != 'deleted' and coalesce(observed_at, '') >= ?",
+        (contact_id, field, cutoff),
+    ).fetchall()
+    for row in existing_rows:
+        existing_val = row["value"]
+        if existing_val == value or (
+            target_norm and normalize_value(existing_val) == target_norm
+        ):
+            return None
     cur = conn.execute(
         "insert into facts(contact_id, field, value, confidence, source_type, source_id,"
         " quote, observed_at, status, created_at, valid_until)"
-        " values (?, ?, ?, ?, 'chat', ?, ?, ?, ?, ?, ?)",
+        " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             contact_id,
             field,
             value,
             confidence,
+            source_type,
             source_id,
             quote,
             observed_at,
@@ -55,6 +78,23 @@ def insert_fact(
     )
     conn.commit()
     return int(cur.lastrowid)
+
+
+def active_summary_lines(
+    conn: sqlite3.Connection, contact_id: int, max_chars: int = 400
+) -> list[str]:
+    """汇总当前有效画像（不含过期与历史旧值），供抽取 prompt 去重与感知变化。"""
+    profile = grouped_current(conn, contact_id)
+    lines: list[str] = []
+    used = 0
+    for module in profile["modules"]:
+        for entry in module["fields"]:
+            line = f"{entry['field']}：{entry['value']}"
+            if lines and used + len(line) + 1 > max_chars:
+                return lines
+            lines.append(line)
+            used += len(line) + 1
+    return lines
 
 
 def list_facts(conn: sqlite3.Connection, contact_id: int, status: str | None = None) -> list[dict]:
@@ -103,6 +143,8 @@ def grouped_current(conn: sqlite3.Connection, contact_id: int) -> dict:
                     "value": item["value"],
                     "observed_at": item["observed_at"],
                     "quote": item["quote"],
+                    "source_id": item["source_id"],
+                    "source_type": item["source_type"],
                 }
                 for item in items[1:6]
             ]

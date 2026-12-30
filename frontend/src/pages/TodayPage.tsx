@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  applyRelationCycles,
   getDataStats,
   getToday,
   snoozeContact,
@@ -90,6 +91,9 @@ export default function TodayPage() {
   const [attempt, setAttempt] = useState(0);
   const [undo, setUndo] = useState<UndoState | null>(null);
   const [stats, setStats] = useState<DataStats | null>(null);
+  const [importantOnly, setImportantOnly] = useState(false);
+  const [applyingCycles, setApplyingCycles] = useState(false);
+  const [cycleNotice, setCycleNotice] = useState("");
 
   function markContacted(id: number, name: string) {
     touchContact(id, { channel: "微信" })
@@ -137,7 +141,7 @@ export default function TodayPage() {
     let alive = true;
     setStatus("loading");
     setError("");
-    getToday()
+    getToday(importantOnly)
       .then((body) => {
         if (!alive) return;
         setData(body);
@@ -151,7 +155,7 @@ export default function TodayPage() {
     return () => {
       alive = false;
     };
-  }, [attempt]);
+  }, [attempt, importantOnly]);
 
   useEffect(() => {
     let alive = true;
@@ -173,8 +177,22 @@ export default function TodayPage() {
   const quietDays = data?.quiet_days ?? 90;
   const cycleDays = data?.default_cycle_days ?? 30;
   const snoozeDays = data?.snooze_days ?? 7;
+  function runApplyRelationCycles() {
+    setApplyingCycles(true);
+    setCycleNotice("");
+    applyRelationCycles()
+      .then((res) => {
+        setCycleNotice(`已为 ${res.updated} 位联系人套用默认周期。`);
+        setAttempt((value) => value + 1);
+      })
+      .catch((err: Error) => setCycleNotice(err.message || "套用默认周期失败"))
+      .finally(() => setApplyingCycles(false));
+  }
+
+  const relationCycleCandidates = data?.relation_cycle_candidates ?? 0;
   const empty =
     status === "ready" &&
+    !importantOnly &&
     overdue.length === 0 &&
     dueSoon.length === 0 &&
     birthdays.length === 0 &&
@@ -296,6 +314,12 @@ export default function TodayPage() {
         </p>
       )}
 
+      {cycleNotice && (
+        <p className="meta" role="status">
+          {cycleNotice}
+        </p>
+      )}
+
       {status === "ready" && !noContacts && overdue.length === 0 && dueSoon.length === 0 && (
         <section className="today-hint" aria-label="设置跟进周期">
           <div>
@@ -305,9 +329,23 @@ export default function TodayPage() {
               再在联系人页批量套用；只靠「很久没聊」也能用。
             </p>
           </div>
-          <Link className="btn btn-quiet" to="/settings#preferences">
-            去设默认周期
-          </Link>
+          <div className="btn-row" style={{ margin: 0 }}>
+            {relationCycleCandidates > 0 && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={applyingCycles}
+                onClick={runApplyRelationCycles}
+              >
+                {applyingCycles
+                  ? "套用中…"
+                  : `按关系套用默认周期（${relationCycleCandidates} 人）`}
+              </button>
+            )}
+            <Link className="btn btn-quiet" to="/settings#preferences">
+              去设默认周期
+            </Link>
+          </div>
         </section>
       )}
 
@@ -379,33 +417,47 @@ export default function TodayPage() {
         </section>
       )}
 
-      {quiet.length > 0 && (
+      {(quiet.length > 0 || (status === "ready" && importantOnly)) && (
         <section className="today-block" aria-labelledby="today-quiet">
-          <h2 className="today-block__title" id="today-quiet">
-            很久没聊
-            <span className="today-block__count">
-              {quiet.length}
-              <small> / 共 {quietTotal}</small>
-            </span>
-          </h2>
-          <p className="today-block__desc">
-            超过 {quietDays} 天没消息的人，按最久未联系排序。
-          </p>
-          <ul className="today-list">
-            {quiet.map((item) => (
-              <Row
-                key={`quiet-${item.id}`}
-                id={item.id}
-                name={item.primary_name}
-                meta={`${humanDays(item.days)}未联系`}
-                tone="quiet"
-                cycleDays={item.has_cycle ? undefined : cycleDays}
-                snoozeDays={snoozeDays}
-                onContact={() => markContacted(item.id, item.primary_name)}
-                onSnooze={(d) => snooze(item.id, d, item.primary_name)}
+          <div className="today-block__head">
+            <h2 className="today-block__title" id="today-quiet">
+              很久没聊
+              <span className="today-block__count">
+                {quiet.length}
+                <small> / 共 {quietTotal}</small>
+              </span>
+            </h2>
+            <label className="quiet-filter">
+              <input
+                type="checkbox"
+                checked={importantOnly}
+                onChange={(event) => setImportantOnly(event.target.checked)}
               />
-            ))}
-          </ul>
+              <span>只看星标与已设关系</span>
+            </label>
+          </div>
+          <p className="today-block__desc">
+            超过 {quietDays} 天没消息的人，优先显示星标、已设关系与近一年内活跃对象。
+          </p>
+          {quiet.length === 0 ? (
+            <p className="meta">没有符合筛选的久未联系对象。</p>
+          ) : (
+            <ul className="today-list">
+              {quiet.map((item) => (
+                <Row
+                  key={`quiet-${item.id}`}
+                  id={item.id}
+                  name={item.primary_name}
+                  meta={`${humanDays(item.days)}未联系`}
+                  tone="quiet"
+                  cycleDays={item.has_cycle ? undefined : cycleDays}
+                  snoozeDays={snoozeDays}
+                  onContact={() => markContacted(item.id, item.primary_name)}
+                  onSnooze={(d) => snooze(item.id, d, item.primary_name)}
+                />
+              ))}
+            </ul>
+          )}
         </section>
       )}
     </section>

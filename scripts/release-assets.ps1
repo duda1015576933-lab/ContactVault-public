@@ -1,15 +1,15 @@
 ﻿# 生成发布资产：SHA256SUMS.txt + 对外文档包（EX-43/EX-46）
 #
 # 产物落在 dist\release\：
-#   ContactVault-Setup-0.2.0.exe（拷贝）
+#   ContactVault-Setup-0.3.0.exe（拷贝）
 #   ContactVault-win64.zip（拷贝）
 #   SHA256SUMS.txt
-#   ContactVault-0.2.0-文档.zip（合规摘要 / 取消语义 / FAQ / 数据位置）
+#   ContactVault-0.3.0-文档.zip（合规摘要 / 取消语义 / FAQ / 数据位置）
 #
 # 用法：powershell -ExecutionPolicy Bypass -File .\scripts\release-assets.ps1
 
 param(
-    [string]$Version = "0.2.0",
+    [string]$Version = "0.3.0",
     [string]$DocsDir = "docs\对外说明"
 )
 

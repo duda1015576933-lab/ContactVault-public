@@ -6,6 +6,7 @@ import os
 import shutil
 import sqlite3
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +27,20 @@ class ImportSummary:
     messages: int
     skipped: int
     last_rowid: int
+
+
+class ImportCancelled(Exception):
+    """用户主动取消微信导入任务。"""
+
+
+ProgressCallback = Callable[[str, int, int], bool]
+
+
+def _notify(
+    progress: ProgressCallback | None, stage: str, done: int = 0, total: int = 0
+) -> None:
+    if progress is not None and progress(stage, done, total) is False:
+        raise ImportCancelled("已取消微信导入")
 
 
 def _message_dbs(account: WeChatAccount) -> list[Path]:
@@ -70,17 +85,23 @@ def import_account(
     workdir: Path,
     dry_run: bool = False,
     repair_sender: bool = False,
+    progress: ProgressCallback | None = None,
 ) -> ImportSummary:
     if account.version == "4.0":
-        return _import_40(conn, account, workdir, repair_sender=repair_sender)
+        return _import_40(
+            conn, account, workdir, repair_sender=repair_sender, progress=progress
+        )
 
     decrypt_dir = Path(workdir) / "decrypt" / account.account_dir.name
     try:
+        _notify(progress, "decrypting", 0, 0)
         db_files = _decrypt_accounts(account, provider, workdir)
 
         by_username: dict[str, int] = {}
         created = 0
-        for db_file in db_files:
+        total_dbs = len(db_files)
+        _notify(progress, "reading_contacts", 0, total_dbs)
+        for idx, db_file in enumerate(db_files, 1):
             for item in reader.read_contacts(db_file, account.version):
                 if item.username in by_username:
                     continue
@@ -92,6 +113,7 @@ def import_account(
                 else:
                     contact_id = existing
                 by_username[item.username] = contact_id
+            _notify(progress, "reading_contacts", idx, total_dbs)
 
         if dry_run:
             return ImportSummary(contacts=created, messages=0, skipped=0, last_rowid=0)
@@ -99,10 +121,14 @@ def import_account(
         source_id = srcs.get_or_create_source(conn, "wechat", str(account.account_dir))
         inserted = 0
         skipped = 0
-        for db_file in db_files:
+        _notify(progress, "reading_messages", 0, total_dbs)
+        for idx, db_file in enumerate(db_files, 1):
+            _notify(progress, "reading_messages", idx - 1, total_dbs)
             key = f"wechat_last_rowid:{account.account_dir.name}:{db_file.name}"
             since = int(rs.get_setting(conn, key) or 0)
-            for message in reader.read_messages(db_file, account.version, since):
+            for msg_idx, message in enumerate(reader.read_messages(db_file, account.version, since), 1):
+                if msg_idx % 500 == 0:
+                    _notify(progress, "reading_messages", idx - 1, total_dbs)
                 contact_id = by_username.get(message.talker)
                 if contact_id is None or message.kind != "text":
                     continue
@@ -115,16 +141,22 @@ def import_account(
                 inserted += added
                 skipped += dup
             rs.set_setting(conn, key, str(reader.max_rowid(db_file, account.version)))
+            _notify(progress, "reading_messages", idx, total_dbs)
         last = max((reader.max_rowid(f, account.version) for f in db_files), default=0)
+        _notify(progress, "done", total_dbs, total_dbs)
         return ImportSummary(contacts=created, messages=inserted, skipped=skipped, last_rowid=last)
     finally:
-        # dry_run 的语义是保留解密结果供用户预览，其余成功/异常路径一律清理明文副本
+        # dry_run 的语义是保留解密结果供用户预览，其余成功/异常/取消路径一律清理明文副本
         if not dry_run:
             _cleanup_decrypt_dir(decrypt_dir)
 
 
 def _import_40(
-    conn: sqlite3.Connection, account: WeChatAccount, workdir: Path, repair_sender: bool = False
+    conn: sqlite3.Connection,
+    account: WeChatAccount,
+    workdir: Path,
+    repair_sender: bool = False,
+    progress: ProgressCallback | None = None,
 ) -> ImportSummary:
     db_storage = account.account_dir / "db_storage"
     root = Path(workdir) / "v4" / account.account_dir.name
@@ -140,10 +172,13 @@ def _import_40(
         # 兼容旧命名 keys.json 与本轮的 keys-<pid>-<ts>.json。
         for stale in root.glob("keys*.json"):
             stale.unlink(missing_ok=True)
+        _notify(progress, "scanning_keys", 0, 0)
         wcdb.scan_keys(db_storage, keys_file)
+        _notify(progress, "decrypting", 0, 0)
         if not (decrypted / "contact").exists():
             wcdb.decrypt_all(db_storage, decrypted, keys_file)
 
+        _notify(progress, "reading_contacts", 0, 0)
         contact_db = decrypted / "contact" / "contact.db"
         by_username: dict[str, int] = {}
         created = 0
@@ -155,9 +190,13 @@ def _import_40(
         source_id = srcs.get_or_create_source(conn, "wechat", str(account.account_dir))
         inserted = 0
         skipped = 0
-        for msg_db in sorted(decrypted.glob("message/message_*.db")):
-            if not reader40.message_tables(msg_db):
-                continue
+        msg_dbs = [
+            p for p in sorted(decrypted.glob("message/message_*.db")) if reader40.message_tables(p)
+        ]
+        total_dbs = len(msg_dbs)
+        _notify(progress, "reading_messages", 0, total_dbs)
+        for idx, msg_db in enumerate(msg_dbs, 1):
+            _notify(progress, "reading_messages", idx - 1, total_dbs)
             index = reader40.build_index(contact_db, msg_db)
             senders = reader40.sender_map(msg_db)
             me = reader40.resolve_self_username(account.account_dir.name, senders)
@@ -173,7 +212,9 @@ def _import_40(
                 grouped.setdefault(message.talker, []).append(
                     (message.ts, "me" if message.is_sender else "them", message.text)
                 )
-            for talker, rows in grouped.items():
+            for talker_idx, (talker, rows) in enumerate(grouped.items(), 1):
+                if talker_idx % 50 == 1:
+                    _notify(progress, "reading_messages", idx - 1, total_dbs)
                 contact_id = by_username.get(talker)
                 if contact_id is None:
                     found = rc.find_contact_by_wechat_id(conn, talker)
@@ -194,8 +235,12 @@ def _import_40(
                     f"wechat40_last_rowid:{account.account_dir.name}:{msg_db.name}:{table}",
                     str(mark),
                 )
+            _notify(progress, "reading_messages", idx, total_dbs)
 
+        _notify(progress, "done", total_dbs, total_dbs)
         return ImportSummary(contacts=created, messages=inserted, skipped=skipped, last_rowid=0)
+    except ImportCancelled:
+        raise
     except Exception:
         failed = True
         raise

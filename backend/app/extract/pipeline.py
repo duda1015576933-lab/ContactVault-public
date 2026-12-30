@@ -3,12 +3,13 @@
 import sqlite3
 from dataclasses import dataclass
 
-from app.extract.fields import ACTIVE_THRESHOLD, FIELDS
+from app.extract.fields import ACTIVE_THRESHOLD, EXTRACT_MODES, FIELDS, is_soft_field
 from app.extract.provider import (
     ExtractionError,
     LlmProvider,
     SYSTEM_PROMPT,
     VERIFY_SYSTEM_PROMPT,
+    build_system_prompt,
     parse_items,
     parse_keep,
 )
@@ -17,6 +18,7 @@ from app.repo import messages as rm
 
 MAX_CHARS = 6000
 MAX_MESSAGES = 150
+OVERLAP_MESSAGES = 6
 
 
 @dataclass
@@ -49,11 +51,36 @@ def build_chunks(rows: list[dict]) -> list[list[dict]]:
     return chunks
 
 
-def _render(chunk: list[dict]) -> str:
+def _render_lines(rows: list[dict]) -> str:
     who = {"me": "我", "them": "对方"}
     return "\n".join(
-        f"[{row['ts']}] {who.get(row['sender'], row['sender'])}: {row['text']}" for row in chunk
+        f"[{row['ts']}] {who.get(row['sender'], row['sender'])}: {row['text']}" for row in rows
     )
+
+
+def _render(
+    chunk: list[dict],
+    context_rows: list[dict] | None = None,
+    known_lines: list[str] | None = None,
+) -> str:
+    body = _render_lines(chunk)
+    if not context_rows and not known_lines:
+        return body
+    sections: list[str] = []
+    if known_lines:
+        sections.append(
+            "【已知档案（已有且未变化的内容不要重复输出；仅输出新增、变更或更具体的事实）】\n"
+            + "\n".join(known_lines)
+        )
+    if context_rows:
+        sections.append(
+            "【上文参考（仅用于理解语境，不要从这里抽取或引用）】\n"
+            + _render_lines(context_rows)
+        )
+        sections.append("【本段待抽取对话】\n" + body)
+    else:
+        sections.append(body)
+    return "\n\n".join(sections)
 
 
 ME_SENDERS = {"me", "self", "我"}
@@ -74,13 +101,17 @@ def _locate(quote: str, chunk: list[dict]) -> dict | None:
     return pool[-1]
 
 
-def _validate(items: list[dict], chunk: list[dict]) -> list[dict]:
+def _validate(
+    items: list[dict], chunk: list[dict], *, include_soft: bool = True
+) -> list[dict]:
     valid: list[dict] = []
     for item in items:
         field = str(item.get("field", "")).strip()
         value = str(item.get("value", "")).strip()
         quote = str(item.get("quote", "")).strip()
         if field not in FIELDS or not value or not quote:
+            continue
+        if not include_soft and is_soft_field(field):
             continue
         if field == "称呼偏好":
             # 「我是X」经常是玩梗/翻译/角色扮演，且「被叫X」多半是对方在叫我；
@@ -146,14 +177,18 @@ VERIFY_CONTEXT = 5
 
 
 def _verify_facts(
-    provider: LlmProvider, chunk: list[dict], facts: list[dict]
+    provider: LlmProvider,
+    chunk: list[dict],
+    facts: list[dict],
+    context_rows: list[dict] | None = None,
 ) -> list[dict]:
     """把容易误读的字段拿回原对话里复核；复核失败时保留原结果，避免整段丢失。"""
     risky = [(index, fact) for index, fact in enumerate(facts) if fact["field"] in VERIFY_FIELDS]
     if not risky:
         return facts
 
-    index_by_id = {row["id"]: index for index, row in enumerate(chunk)}
+    full_context = [*(context_rows or []), *chunk]
+    index_by_id = {row["id"]: index for index, row in enumerate(full_context)}
     sections: list[str] = []
     numbering: dict[int, int] = {}
     unverifiable: set[int] = set()
@@ -164,12 +199,12 @@ def _verify_facts(
             unverifiable.add(index)
             continue
         low = max(0, source_index - VERIFY_CONTEXT)
-        high = min(len(chunk), source_index + VERIFY_CONTEXT + 1)
+        high = min(len(full_context), source_index + VERIFY_CONTEXT + 1)
         lines = []
         for position in range(low, high):
-            who = "我" if chunk[position]["sender"] in ME_SENDERS else "对方"
+            who = "我" if full_context[position]["sender"] in ME_SENDERS else "对方"
             mark = ">> " if position == source_index else ""
-            lines.append(f"{mark}{who}: {chunk[position]['text']}")
+            lines.append(f"{mark}{who}: {full_context[position]['text']}")
         numbering[number] = index
         sections.append(
             f"候选 {number}\n字段：{fact['field']}\n值：{fact['value']}\n"
@@ -193,6 +228,24 @@ def _verify_facts(
         or index in approved
         or index in unverifiable
     ]
+
+
+def _fetch_context_before(
+    conn: sqlite3.Connection,
+    contact_id: int,
+    first_row: dict,
+    limit: int = OVERLAP_MESSAGES,
+) -> list[dict]:
+    """取首条待抽消息之前紧邻的几条对话，供增量续抽首片获得前文语境。"""
+    if limit <= 0:
+        return []
+    rows = conn.execute(
+        "select id, ts, sender, text from messages"
+        " where contact_id = ? and (ts < ? or (ts = ? and id < ?))"
+        " order by ts desc, id desc limit ?",
+        (contact_id, first_row["ts"], first_row["ts"], first_row["id"], limit),
+    ).fetchall()
+    return [dict(row) for row in reversed(rows)]
 
 
 def _fetch_rows(
@@ -325,16 +378,28 @@ def run(
     progress=None,
     allow_fallback: bool = True,
     since_id: int | None = None,
+    mode: str = "full",
 ) -> ExtractResult:
     """抽取一个窗口：时间正序，水位=实际处理完的最后一条，不会跳过任何消息。
 
     full=True 时内部按 batch 连续处理到没有更多消息。
+    mode='facts_only' 跳过 8 类软偏好字段；mode='full' 抽取全部词典字段。
     """
+    if mode not in EXTRACT_MODES:
+        raise ExtractionError(f"不支持的抽取模式：{mode}")
+    include_soft = mode != "facts_only"
+    system_prompt = SYSTEM_PROMPT if include_soft else build_system_prompt(False)
+
     since, total, window = _resolve_window(
         conn, contact_id, since, limit, full, allow_fallback, since_id
     )
     if window == 0:
         raise ExtractionError("这段时间没有可抽取的聊天记录")
+
+    known_lines = rf.active_summary_lines(conn, contact_id)
+    known_chars = sum(len(line) + 1 for line in known_lines)
+    prev_tail: list[dict] = []
+    bootstrapped_ctx = False
 
     batch_size = limit or DEFAULT_BATCH
     after_ts: str | None = since
@@ -358,13 +423,19 @@ def run(
         )
         if not rows:
             break
+        if not bootstrapped_ctx and after_ts is not None:
+            prev_tail = _fetch_context_before(conn, contact_id, rows[0])
+        bootstrapped_ctx = True
         for chunk in build_chunks(rows):
             if progress is not None and progress(chunks_done, total_chunks_est, covered) is False:
                 cancelled = True
                 break
-            raw = provider.complete(SYSTEM_PROMPT, _render(chunk))
+            raw = provider.complete(
+                system_prompt, _render(chunk, prev_tail, known_lines)
+            )
             items = parse_items(raw)
-            for fact in _verify_facts(provider, chunk, _validate(items, chunk)):
+            validated = _validate(items, chunk, include_soft=include_soft)
+            for fact in _verify_facts(provider, chunk, validated, context_rows=prev_tail):
                 status = "active" if fact["confidence"] >= ACTIVE_THRESHOLD else "pending"
                 new_id = rf.insert_fact(
                     conn,
@@ -383,6 +454,11 @@ def run(
                     pending += 1
                 else:
                     inserted += 1
+                    line = f"{fact['field']}：{fact['value']}"
+                    if known_chars + len(line) + 1 <= 400 and line not in known_lines:
+                        known_lines.append(line)
+                        known_chars += len(line) + 1
+            prev_tail = chunk[-OVERLAP_MESSAGES:]
             chunks_done += 1
             covered += len(chunk)
             watermark_ts = chunk[-1]["ts"]
@@ -405,3 +481,46 @@ def run(
         has_more=remaining > 0,
         remaining=remaining,
     )
+
+
+def extract_note(
+    conn: sqlite3.Connection,
+    contact_id: int,
+    event_id: int,
+    text: str,
+    ts: str,
+    provider: LlmProvider,
+    mode: str = "facts_only",
+) -> dict:
+    """从单条手动记录或录音转写中提炼画像要点（source_type='note'）。"""
+    if mode not in EXTRACT_MODES:
+        raise ExtractionError(f"不支持的抽取模式：{mode}")
+    include_soft = mode != "facts_only"
+    system_prompt = SYSTEM_PROMPT if include_soft else build_system_prompt(False)
+    known_lines = rf.active_summary_lines(conn, contact_id)
+    chunk = [{"id": event_id, "ts": ts, "sender": "them", "text": text}]
+    raw = provider.complete(system_prompt, _render(chunk, None, known_lines))
+    items = parse_items(raw)
+    validated = _validate(items, chunk, include_soft=include_soft)
+    inserted = pending = dropped = 0
+    for fact in validated:
+        status = "active" if fact["confidence"] >= ACTIVE_THRESHOLD else "pending"
+        new_id = rf.insert_fact(
+            conn,
+            contact_id,
+            fact["field"],
+            fact["value"],
+            fact["confidence"],
+            fact["quote"],
+            fact["observed_at"],
+            status,
+            event_id,
+            source_type="note",
+        )
+        if new_id is None:
+            dropped += 1
+        elif status == "pending":
+            pending += 1
+        else:
+            inserted += 1
+    return {"inserted": inserted, "pending": pending, "dropped": dropped}

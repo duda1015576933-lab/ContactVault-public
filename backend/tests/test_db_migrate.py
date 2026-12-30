@@ -152,5 +152,34 @@ def test_init_db_creates_search_index_tables(tmp_data):
             row[0]
             for row in conn.execute("select name from sqlite_master where type in ('table','trigger')")
         }
+        indexes = {
+            row[0]
+            for row in conn.execute("select name from sqlite_master where type='index'")
+        }
     assert {"contacts", "messages", "facts", "settings", "messages_fts"} <= tables
     assert {"messages_ai", "messages_ad"} <= tables
+    assert {
+        "idx_messages_contact_ts",
+        "idx_facts_contact_status",
+        "idx_timeline_contact_ts",
+    } <= indexes
+
+
+def test_migration_adds_extract_tasks_mode_column(tmp_data):
+    conn = sqlite3.connect(tmp_data / "contactvault.db")
+    conn.executescript(
+        """
+        create table extract_tasks(
+          id text primary key,
+          contact_id integer not null,
+          status text not null default 'queued'
+        );
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    db.init_db()
+    with db.connect() as conn:
+        cols = _columns(conn, "extract_tasks")
+    assert "mode" in cols

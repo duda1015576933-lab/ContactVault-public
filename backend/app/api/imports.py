@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from app import config
 from app.api.contacts import get_conn
+from app.importers.csv_importer import normalize_sender
 from app.importers.detect import UPLOAD_SUFFIXES, detect_importer
 from app.repo import contacts as rc
 from app.repo import followups as rfu
@@ -37,6 +38,8 @@ class CommitBody(BaseModel):
     contact_id: int | None = None
     contact_name: str | None = None
     new_contact: bool = False
+    self_sender: str | None = None
+    split_by_contact: bool = False
 
 
 def _uploads_root() -> Path:
@@ -97,12 +100,16 @@ ENCODING_ERROR = "无法识别文件编码，请另存为 UTF-8 或 GBK 后重�
 
 
 @router.post("/preview")
-def preview(body: PreviewBody):
+def preview(body: PreviewBody, conn: sqlite3.Connection = Depends(get_conn)):
     path, importer = _importer_for(body.path)
     try:
         data = importer.preview(path)
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail=ENCODING_ERROR) from exc
+    contacts_detected = [
+        {**item, "existing_id": rc.find_contact(conn, item["name"])}
+        for item in data.contacts_detected
+    ]
     return {
         "kind": data.kind,
         "total_rows": data.total_rows,
@@ -111,6 +118,8 @@ def preview(body: PreviewBody):
         "contact_guess": _display_stem(path),
         "warnings": data.warnings,
         "columns": data.columns,
+        "senders": data.senders,
+        "contacts_detected": contacts_detected,
     }
 
 
@@ -152,6 +161,63 @@ def commit(body: CommitBody, conn: sqlite3.Connection = Depends(get_conn)):
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail=ENCODING_ERROR) from exc
 
+    def _sender(raw: str) -> str:
+        return normalize_sender(raw, body.self_sender)
+
+    has_contact_col = bool(body.mapping.get("contact")) and any(
+        (r.contact or "").strip() for r in rows
+    )
+    if body.split_by_contact and has_contact_col:
+        grouped: dict[str, list[tuple[str, str, str]]] = {}
+        fallback_name = _display_stem(path)
+        for row in rows:
+            name = (row.contact or "").strip() or fallback_name
+            grouped.setdefault(name, []).append((row.ts, _sender(row.sender), row.text))
+        source_id = rs.get_or_create_source(conn, importer.kind, str(path))
+        started = datetime.now().isoformat(timespec="seconds")
+        total_inserted = 0
+        total_skipped = 0
+        contacts_created = 0
+        contacts_updated = 0
+        contact_ids: list[int] = []
+        for name, items in grouped.items():
+            found = rc.find_contact(conn, name)
+            if found is None:
+                cid = rc.create_contact(conn, name)
+                contacts_created += 1
+            else:
+                cid = found
+                contacts_updated += 1
+            contact_ids.append(cid)
+            ins, skp = rm.insert_messages(conn, cid, source_id, items)
+            total_inserted += ins
+            total_skipped += skp
+            rfu.refresh_last_contact(conn, cid)
+        conn.execute(
+            "insert into import_runs(source_id, started_at, finished_at, inserted, skipped)"
+            " values (?, ?, ?, ?, ?)",
+            (
+                source_id,
+                started,
+                datetime.now().isoformat(timespec="seconds"),
+                total_inserted,
+                total_skipped,
+            ),
+        )
+        conn.commit()
+        return {
+            "source_id": source_id,
+            "contact_id": contact_ids[0] if contact_ids else None,
+            "contact_ids": contact_ids,
+            "created_contact": contacts_created > 0,
+            "contacts_created": contacts_created,
+            "contacts_updated": contacts_updated,
+            "multi_contact": True,
+            "ambiguous_existing": False,
+            "inserted": total_inserted,
+            "skipped": total_skipped,
+        }
+
     created_contact = False
     ambiguous = False
     contact_id = body.contact_id
@@ -170,7 +236,7 @@ def commit(body: CommitBody, conn: sqlite3.Connection = Depends(get_conn)):
     source_id = rs.get_or_create_source(conn, importer.kind, str(path))
     started = datetime.now().isoformat(timespec="seconds")
     inserted, skipped = rm.insert_messages(
-        conn, contact_id, source_id, [(r.ts, r.sender, r.text) for r in rows]
+        conn, contact_id, source_id, [(r.ts, _sender(r.sender), r.text) for r in rows]
     )
     conn.execute(
         "insert into import_runs(source_id, started_at, finished_at, inserted, skipped)"

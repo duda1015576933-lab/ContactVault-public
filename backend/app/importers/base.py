@@ -10,6 +10,7 @@ class ParsedRow:
     ts: str
     sender: str
     text: str
+    contact: str = ""
 
 
 @dataclass
@@ -21,6 +22,8 @@ class ImportPreview:
     contact_guess: str | None = None
     warnings: list[str] = field(default_factory=list)
     columns: list[str] = field(default_factory=list)
+    senders: list[str] = field(default_factory=list)
+    contacts_detected: list[dict] = field(default_factory=list)
 
 
 class Importer(Protocol):

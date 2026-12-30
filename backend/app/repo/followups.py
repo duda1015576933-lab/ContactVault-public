@@ -261,32 +261,50 @@ def birthdays_soon(conn: sqlite3.Connection, within: int = 30) -> list[dict]:
     return hits
 
 
-def quiet_total(conn: sqlite3.Connection, days: int = 90) -> int:
+def quiet_total(
+    conn: sqlite3.Connection, days: int = 90, important_only: bool = False
+) -> int:
     cutoff = (date.today() - timedelta(days=days)).isoformat()
-    return int(
-        conn.execute(
-            "select count(*) from contacts c"
-            " where c.archived = 0 and c.is_demo = 0 and c.tier != 'service'"
-            " and (c.quiet_snooze_until is null or c.quiet_snooze_until <= ?)"
-            " and c.last_contact_at is not null and c.last_contact_at < ?",
-            (date.today().isoformat(), cutoff),
-        ).fetchone()[0]
+    sql = (
+        "select count(*) from contacts c"
+        " where c.archived = 0 and c.is_demo = 0 and c.tier != 'service'"
+        " and (c.quiet_snooze_until is null or c.quiet_snooze_until <= ?)"
+        " and c.last_contact_at is not null and c.last_contact_at < ?"
     )
+    if important_only:
+        sql += " and (c.is_starred = 1 or coalesce(c.relation, 'other') != 'other')"
+    return int(conn.execute(sql, (date.today().isoformat(), cutoff)).fetchone()[0])
 
 
-def quiet_contacts(conn: sqlite3.Connection, days: int = 90, limit: int = 12) -> list[dict]:
-    """很久没联系、又没设周期的人。"""
+def quiet_contacts(
+    conn: sqlite3.Connection,
+    days: int = 90,
+    limit: int = 12,
+    important_only: bool = False,
+) -> list[dict]:
+    """很久没联系的人：按星标 → 已设关系 → 近一年内活跃 → 最久未联系排序。"""
     cutoff = (date.today() - timedelta(days=days)).isoformat()
-    rows = conn.execute(
+    year_ago = (date.today() - timedelta(days=365)).isoformat()
+    sql = (
         "select c.id, c.primary_name, c.last_contact_at, c.follow_cycle_days,"
+        " c.is_starred, c.relation,"
         " (select m.text from messages m where m.contact_id = c.id"
         "  order by m.ts desc limit 1) as last_text"
         " from contacts c"
         " where c.archived = 0 and c.is_demo = 0 and c.tier != 'service'"
         " and (c.quiet_snooze_until is null or c.quiet_snooze_until <= ?)"
         " and c.last_contact_at is not null and c.last_contact_at < ?"
-        " order by c.last_contact_at asc limit ?",
-        (date.today().isoformat(), cutoff, limit),
+    )
+    if important_only:
+        sql += " and (c.is_starred = 1 or coalesce(c.relation, 'other') != 'other')"
+    sql += (
+        " order by c.is_starred desc,"
+        " case when coalesce(c.relation, 'other') != 'other' then 1 else 0 end desc,"
+        " case when c.last_contact_at >= ? then 1 else 0 end desc,"
+        " c.last_contact_at asc limit ?"
+    )
+    rows = conn.execute(
+        sql, (date.today().isoformat(), cutoff, year_ago, limit)
     ).fetchall()
     out = []
     for row in rows:
@@ -298,7 +316,58 @@ def quiet_contacts(conn: sqlite3.Connection, days: int = 90, limit: int = 12) ->
                 "last_contact_at": row["last_contact_at"],
                 "days": (date.today() - last).days,
                 "has_cycle": bool(row["follow_cycle_days"]),
+                "is_starred": bool(row["is_starred"]),
+                "relation": row["relation"] or "other",
                 "last_text": (row["last_text"] or "")[:40],
             }
         )
     return out
+
+
+def count_relation_cycle_candidates(conn: sqlite3.Connection) -> int:
+    from app.relations import DEFAULT_CYCLES
+
+    rels = tuple(DEFAULT_CYCLES.keys())
+    placeholders = ",".join("?" for _ in rels)
+    return int(
+        conn.execute(
+            "select count(*) from contacts"
+            " where archived = 0 and is_demo = 0 and tier != 'service'"
+            f" and follow_cycle_days is null and relation in ({placeholders})",
+            rels,
+        ).fetchone()[0]
+    )
+
+
+def apply_relation_default_cycles(conn: sqlite3.Connection) -> int:
+    """按关系为尚未设置跟进周期的联系人套用默认周期（不覆盖已有周期）。"""
+    from app.relations import DEFAULT_CYCLES
+
+    rels = tuple(DEFAULT_CYCLES.keys())
+    placeholders = ",".join("?" for _ in rels)
+    rows = conn.execute(
+        "select id, relation, last_contact_at from contacts"
+        " where archived = 0 and is_demo = 0 and tier != 'service'"
+        f" and follow_cycle_days is null and relation in ({placeholders})",
+        rels,
+    ).fetchall()
+    now = _now().isoformat(timespec="seconds")
+    updated = 0
+    for row in rows:
+        days = DEFAULT_CYCLES.get(row["relation"])
+        if not days:
+            continue
+        last = row["last_contact_at"]
+        next_due = (
+            (datetime.fromisoformat(last) + timedelta(days=days)).isoformat(timespec="seconds")
+            if last
+            else None
+        )
+        conn.execute(
+            "update contacts set follow_cycle_days = ?, next_due_at = ?, updated_at = ?"
+            " where id = ?",
+            (days, next_due, now, row["id"]),
+        )
+        updated += 1
+    conn.commit()
+    return updated

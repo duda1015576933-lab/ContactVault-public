@@ -193,6 +193,86 @@ def test_restore_resets_lock_state(seeded, tmp_data):
     assert lock_api._state["locked"] is False
 
 
+def test_restore_migrates_legacy_backup_without_mode_column(seeded, tmp_data, tmp_path):
+    old_db = tmp_path / "old.db"
+    conn = sqlite3.connect(old_db)
+    try:
+        conn.executescript(
+            """
+            create table contacts(
+              id integer primary key,
+              primary_name text not null,
+              aliases_json text not null default '[]',
+              wechat_id text,
+              tags_json text not null default '[]',
+              follow_cycle_days integer,
+              last_contact_at text,
+              next_due_at text,
+              summary text,
+              archived integer not null default 0,
+              created_at text not null,
+              updated_at text not null
+            );
+            create table messages(
+              id integer primary key,
+              contact_id integer not null,
+              source_id integer not null,
+              ts text not null,
+              sender text not null,
+              text text not null,
+              sha1 text not null
+            );
+            create table facts(
+              id integer primary key,
+              contact_id integer not null,
+              field text not null,
+              value text not null,
+              confidence real not null default 1.0,
+              source_type text not null,
+              source_id integer,
+              quote text,
+              observed_at text,
+              status text not null default 'active',
+              created_at text not null
+            );
+            create table extract_tasks(
+              id text primary key,
+              contact_id integer not null,
+              status text not null default 'queued'
+            );
+            create table timeline_events(
+              id integer primary key,
+              contact_id integer not null,
+              ts text not null,
+              kind text not null,
+              title text,
+              detail text,
+              source_id integer
+            );
+            insert into contacts(id, primary_name, created_at, updated_at)
+              values (1, '旧备份联系人', '2025-01-01', '2025-01-01');
+            insert into messages(id, contact_id, source_id, ts, sender, text, sha1)
+              values (1, 1, 1, '2025-06-01T12:00:00', 'them', '你好', 'abc');
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    client = TestClient(app)
+    r = _post(client, _zip(old_db.read_bytes()))
+    assert r.status_code == 200, r.text
+
+    with db.connect() as live:
+        task_cols = {row["name"] for row in live.execute("pragma table_info(extract_tasks)")}
+        contact = live.execute(
+            "select relation, last_contact_at from contacts where id = 1"
+        ).fetchone()
+    assert "mode" in task_cols
+    assert contact["relation"] == "other"
+    assert contact["last_contact_at"] == "2025-06-01T12:00:00"
+
+
 def test_restore_prunes_old_backup_files(seeded, tmp_data):
     backups = tmp_data / "backups"
     backups.mkdir()
