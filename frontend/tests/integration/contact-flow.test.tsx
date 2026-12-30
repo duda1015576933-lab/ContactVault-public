@@ -232,7 +232,7 @@ describe("档案页集成", () => {
       target: { value: "同事，羽毛球" },
     });
     fireEvent.change(screen.getByLabelText("关系"), { target: { value: "colleague" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
 
     await waitFor(() => expect(server.state.patchBody).toBeTruthy(), { timeout: 5000 });
     // 表单值被正确拆分并原样提交（中文逗号也算分隔符）
@@ -271,7 +271,7 @@ describe("档案页集成", () => {
     fireEvent.click(screen.getByRole("button", { name: "编辑姓名/标签/关系" }));
     await screen.findByText("编辑姓名、标签与关系", {}, { timeout: 5000 });
     fireEvent.change(screen.getByLabelText("姓名"), { target: { value: "李四" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
 
     expect(await screen.findByText("已存在同名联系人：李四", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText("编辑姓名、标签与关系")).toBeInTheDocument();

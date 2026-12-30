@@ -236,7 +236,6 @@ export default function SearchPage() {
   return (
     <section>
       <PageHeader
-        eyebrow="检索 · 联系人 / 原文"
         title="搜索"
         lede="按关键词找聊过的细节，也能按画像字段找人。"
       />
@@ -262,9 +261,20 @@ export default function SearchPage() {
             onChange={(event) => setQ(event.target.value)}
             autoComplete="off"
           />
-          <kbd className="kbd" aria-hidden="true">
-            Enter
-          </kbd>
+          {q ? (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="清空搜索词"
+              onClick={() => setQ("")}
+            >
+              ×
+            </button>
+          ) : (
+            <kbd className="kbd" aria-hidden="true">
+              Enter
+            </kbd>
+          )}
         </div>
         <button type="submit" className="btn btn-primary" disabled={status === "loading"}>
           {status === "loading" ? "搜索中…" : "搜索"}
@@ -381,19 +391,21 @@ export default function SearchPage() {
         )}
       </div>
 
-      <div className="suggestions">
-        <span className="suggestions__label">试一个</span>
-        {SUGGESTIONS.map((word) => (
-          <button
-            type="button"
-            className="suggestion"
-            key={word}
-            onClick={() => run(word)}
-          >
-            {word}
-          </button>
-        ))}
-      </div>
+      {status === "idle" && (
+        <div className="suggestions">
+          <span className="suggestions__label">试一个</span>
+          {SUGGESTIONS.map((word) => (
+            <button
+              type="button"
+              className="suggestion"
+              key={word}
+              onClick={() => run(word)}
+            >
+              {word}
+            </button>
+          ))}
+        </div>
+      )}
 
       {error && (
         <p className="alert alert--spaced" role="alert">
@@ -403,10 +415,15 @@ export default function SearchPage() {
       )}
 
       {status === "loading" && (
-        <div className="stack stack--spaced" aria-busy="true" aria-label="正在检索">
-          <div className="skeleton" />
-          <div className="skeleton" />
-          <div className="skeleton" />
+        <div className="hit-group stack--spaced" aria-busy="true" aria-label="正在检索">
+          <div className="hit-group__head">
+            <div className="skeleton skeleton-line skeleton-line--title" />
+          </div>
+          <div className="search-skeleton__body">
+            <div className="skeleton skeleton-row" />
+            <div className="skeleton skeleton-row" />
+            <div className="skeleton skeleton-row" />
+          </div>
         </div>
       )}
 
@@ -472,16 +489,21 @@ export default function SearchPage() {
                     </header>
                     <ul>
                       {(expandedGroups[group.id] ? group.hits : group.hits.slice(0, 5)).map((hit) => (
-                        <li className="hit" key={hit.message_id}>
-                          <time dateTime={hit.ts}>
-                            {formatDate(hit.ts) ?? hit.ts} · {timeOf(hit.ts)}
-                          </time>
-                          <p>
-                            <MarkedText text={hit.text} query={submitted} />
-                          </p>
-                          <Link className="hit__jump" to={`/contacts/${group.id}?m=${hit.message_id}`}>
-                            跳到原文
-                            <Icon name="arrow-right" size={12} />
+                        <li className="hit-row" key={hit.message_id}>
+                          <Link
+                            className="hit--row-link"
+                            to={`/contacts/${group.id}?m=${hit.message_id}`}
+                          >
+                            <time dateTime={hit.ts}>
+                              {formatDate(hit.ts) ?? hit.ts} · {timeOf(hit.ts)}
+                            </time>
+                            <p>
+                              <MarkedText text={hit.text} query={submitted} />
+                            </p>
+                            <span className="hit__jump">
+                              跳到原文
+                              <Icon name="arrow-right" size={12} />
+                            </span>
                           </Link>
                         </li>
                       ))}
@@ -524,26 +546,29 @@ export default function SearchPage() {
             ) : (
               <ul className="fact-hits">
                 {factItems.map((hit) => (
-                  <li key={hit.id} className="fact-hit">
-                    <div className="fact-hit__top">
-                      <Link className="fact-hit__name" to={`/contacts/${hit.contact_id}`}>
-                        {hit.contact_name}
-                      </Link>
-                      <span className="chip chip--accent">{hit.field}</span>
-                      {hit.observed_at && (
-                        <time className="fact-hit__date" dateTime={hit.observed_at}>
-                          {formatDate(hit.observed_at)}
-                        </time>
-                      )}
-                    </div>
-                    <p className="fact-hit__value">
-                      <MarkedText text={hit.value} query={submitted} />
-                    </p>
-                    {hit.quote && (
-                      <p className="fact-hit__quote" title={hit.quote}>
-                        「<MarkedText text={hit.quote} query={submitted} />」
+                  <li key={hit.id}>
+                    <Link
+                      className="fact-hit fact-hit--row-link"
+                      to={`/contacts/${hit.contact_id}`}
+                    >
+                      <div className="fact-hit__top">
+                        <span className="fact-hit__name">{hit.contact_name}</span>
+                        <span className="chip">{hit.field}</span>
+                        {hit.observed_at && (
+                          <time className="fact-hit__date" dateTime={hit.observed_at}>
+                            {formatDate(hit.observed_at)}
+                          </time>
+                        )}
+                      </div>
+                      <p className="fact-hit__value">
+                        <MarkedText text={hit.value} query={submitted} />
                       </p>
-                    )}
+                      {hit.quote && (
+                        <p className="fact-hit__quote" title={hit.quote}>
+                          「<MarkedText text={hit.quote} query={submitted} />」
+                        </p>
+                      )}
+                    </Link>
                   </li>
                 ))}
               </ul>

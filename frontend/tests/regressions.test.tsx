@@ -34,7 +34,7 @@ test("settings save does not crash without presets in response", async () => {
       <SettingsPage />
     </MemoryRouter>
   );
-  fireEvent.click(await screen.findByRole("button", { name: /仅保存/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /保存模型设置/ }));
   expect(await screen.findByText(/已保存/)).toBeTruthy();
 });
 

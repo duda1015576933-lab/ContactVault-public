@@ -190,6 +190,11 @@ svg {
   display: block;
 }
 
+img {
+  max-width: 100%;
+  height: auto;
+}
+
 ::selection {
   background: var(--highlight);
   color: var(--ink);

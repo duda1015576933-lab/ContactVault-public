@@ -174,12 +174,12 @@ describe("task list rendering", () => {
     const errItem = screen.getByText("丙").closest("li") as HTMLElement;
     const doneItem = screen.getByText("丁").closest("li") as HTMLElement;
 
-    expect(within(runItem).getByRole("button", { name: "取消" })).toBeInTheDocument();
-    expect(within(queueItem).getByRole("button", { name: "取消" })).toBeInTheDocument();
-    expect(within(errItem).getByRole("button", { name: "重试" })).toBeInTheDocument();
+    expect(within(runItem).getByRole("button", { name: "停止抽取" })).toBeInTheDocument();
+    expect(within(queueItem).getByRole("button", { name: "停止抽取" })).toBeInTheDocument();
+    expect(within(errItem).getByRole("button", { name: "重新排队" })).toBeInTheDocument();
     expect(within(doneItem).queryByRole("button")).toBeNull();
 
-    fireEvent.click(within(runItem).getByRole("button", { name: "取消" }));
+    fireEvent.click(within(runItem).getByRole("button", { name: "停止抽取" }));
     expect(spies.cancelExtractTask).toHaveBeenCalledWith("run");
   });
 
@@ -296,18 +296,18 @@ describe("queue controls", () => {
     expect(summary.textContent).toContain("已暂停");
   });
 
-  test("clearing history asks for confirmation first", async () => {
+  test("clearing history asks for inline confirmation first", async () => {
     mockApi([]);
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     renderPage();
     await screen.findByText("队列是空的");
 
-    fireEvent.click(screen.getByRole("button", { name: "清空历史" }));
-    expect(confirmSpy).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "清空已完成记录" }));
+    expect(spies.clearExtractTasks).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(spies.clearExtractTasks).not.toHaveBeenCalled();
 
-    confirmSpy.mockReturnValue(true);
-    fireEvent.click(screen.getByRole("button", { name: "清空历史" }));
+    fireEvent.click(screen.getByRole("button", { name: "清空已完成记录" }));
+    fireEvent.click(screen.getByRole("button", { name: "确认清空记录" }));
     expect(spies.clearExtractTasks).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("已清理 2 条任务记录。")).toBeInTheDocument();
   });
@@ -318,12 +318,12 @@ describe("queue controls", () => {
       .mockResolvedValueOnce(task({ id: "err", status: "queued", duplicate: true }))
       .mockResolvedValueOnce(task({ id: "err", status: "queued", duplicate: false }));
     renderPage();
-    const retry = await screen.findByRole("button", { name: "重试" });
+    const retry = await screen.findByRole("button", { name: "重新排队" });
 
     fireEvent.click(retry);
     expect(await screen.findByText("这个联系人已有任务在队列里。")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    fireEvent.click(screen.getByRole("button", { name: "重新排队" }));
     expect(await screen.findByText("已重新排队，稍后开始。")).toBeInTheDocument();
     expect(spies.retryExtractTask).toHaveBeenCalledWith("err");
   });
@@ -332,7 +332,7 @@ describe("queue controls", () => {
     mockApi([task({ id: "err", status: "error", error: "超时" })]);
     spies.retryExtractTask.mockRejectedValue(new Error("任务不存在"));
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "重试" }));
+    fireEvent.click(await screen.findByRole("button", { name: "重新排队" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("任务不存在");
   });
 });

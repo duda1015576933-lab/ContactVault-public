@@ -79,25 +79,10 @@
     border-color var(--dur-base) var(--ease-out);
 }
 
-.contact-card::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--accent);
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-out);
-}
-
 .contact-card:hover {
   transform: translateY(-2px);
   border-color: var(--line-strong);
   box-shadow: var(--shadow-md);
-}
-
-.contact-card:hover::before,
-.contact-card:focus-visible::before {
-  opacity: 1;
 }
 
 .contact-card__top {
@@ -1013,8 +998,7 @@ mark {
   width: max-content;
   max-width: min(24rem, calc(100vw - 2rem));
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-xs);
   background: var(--surface);
   box-shadow: var(--shadow-md);
@@ -1031,7 +1015,8 @@ mark {
 }
 
 .toast--error {
-  border-left-color: var(--seal);
+  border-color: var(--seal);
+  background: var(--seal-soft);
 }
 
 .toast--error svg {
@@ -1380,7 +1365,8 @@ mark {
   margin: var(--space-2) 0 0;
   padding: var(--space-2) var(--space-3);
   list-style: none;
-  border-left: 2px solid var(--line-strong);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-xs);
   display: grid;
   gap: var(--space-1);
   font-size: var(--text-xs);
@@ -1449,8 +1435,8 @@ mark {
 .today-block__count {
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--surface-sunken);
+  color: var(--ink-soft);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
   font-weight: 500;
@@ -1501,7 +1487,7 @@ mark {
 }
 
 .today-row__dot--accent {
-  background: var(--accent);
+  background: var(--ink-muted);
 }
 
 .today-row__dot--quiet {
@@ -1562,18 +1548,9 @@ mark {
   margin-bottom: var(--space-6);
   padding: var(--space-5) var(--space-6);
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
   border-radius: var(--radius-xs);
   background: var(--surface);
   box-shadow: var(--shadow-xs);
-}
-
-.brief--cooling {
-  border-left-color: var(--highlight);
-}
-
-.brief--cold {
-  border-left-color: var(--seal);
 }
 
 .brief__eyebrow {
@@ -1797,7 +1774,6 @@ mark {
 .fact-hit {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
   border-radius: var(--radius-xs);
   background: var(--surface);
 }
@@ -2408,9 +2384,9 @@ mark {
 }
 
 .pill[data-tone="ok"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  border-color: var(--line);
+  background: var(--surface-sunken);
+  color: var(--ink-soft);
 }
 
 .pill[data-tone="warn"] {

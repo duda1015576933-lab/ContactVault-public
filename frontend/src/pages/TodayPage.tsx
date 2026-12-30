@@ -203,16 +203,18 @@ export default function TodayPage() {
   return (
     <section>
       <PageHeader
-        eyebrow="今天"
         title="今日"
         lede="谁该联系、谁快过生日、谁很久没聊。都在这一页，不用翻档案。"
       />
 
       {status === "loading" && (
-        <div className="skeleton-stack" aria-busy="true" aria-label="正在读取今日提醒">
-          <div className="skeleton skeleton--card" />
-          <div className="skeleton skeleton--card" />
-        </div>
+        <section className="today-block today-skeleton" aria-busy="true" aria-label="正在读取今日提醒">
+          <div className="skeleton skeleton-line skeleton-line--title" />
+          <div className="skeleton skeleton-row" />
+          <div className="skeleton skeleton-row" />
+          <div className="skeleton skeleton-row" />
+          <div className="skeleton skeleton-row" />
+        </section>
       )}
 
       {status === "error" && (
@@ -262,42 +264,50 @@ export default function TodayPage() {
             三步，把聊天变成能用的档案
           </h2>
           <ol className="start-steps">
-            <li className="start-step">
-              <span className="start-step__no" aria-hidden="true">
-                1
-              </span>
-              <div>
-                <strong>导入聊天</strong>
-                <Link className="btn btn-primary" to="/import">
+            <li>
+              <Link className="start-step start-step--link" to="/import">
+                <span className="start-step__no" aria-hidden="true">
+                  1
+                </span>
+                <div>
+                  <strong>导入聊天</strong>
+                  <p>支持导出的 csv / txt / md 文件或微信目录。</p>
+                </div>
+                <span className="start-step__action">
                   <Icon name="import" size={16} />
                   去导入
-                </Link>
-              </div>
+                </span>
+              </Link>
             </li>
-            <li className="start-step">
-              <span className="start-step__no" aria-hidden="true">
-                2
-              </span>
-              <div>
-                <strong>选模型</strong>
-                <Link className="btn btn-primary" to="/settings">
+            <li>
+              <Link className="start-step start-step--link" to="/settings">
+                <span className="start-step__no" aria-hidden="true">
+                  2
+                </span>
+                <div>
+                  <strong>选模型</strong>
+                  <p>本地 Ollama 离线免费，或配置云端 API Key。</p>
+                </div>
+                <span className="start-step__action">
                   <Icon name="key" size={16} />
                   检查模型
-                </Link>
-              </div>
+                </span>
+              </Link>
             </li>
-            <li className="start-step">
-              <span className="start-step__no" aria-hidden="true">
-                3
-              </span>
-              <div>
-                <strong>抽 20–30 位重要的人</strong>
-                <p>导入完成后，队列页会按星标、家人、最近联系优先挑人。</p>
-                <Link className="btn btn-primary" to="/contacts/extract">
+            <li>
+              <Link className="start-step start-step--link" to="/contacts/extract">
+                <span className="start-step__no" aria-hidden="true">
+                  3
+                </span>
+                <div>
+                  <strong>抽 20–30 位重要的人</strong>
+                  <p>队列页会按星标、家人、最近联系优先挑人。</p>
+                </div>
+                <span className="start-step__action">
                   <Icon name="message" size={16} />
                   打开抽取队列
-                </Link>
-              </div>
+                </span>
+              </Link>
             </li>
           </ol>
         </section>
@@ -356,7 +366,7 @@ export default function TodayPage() {
             <span className="today-block__count">{overdue.length + dueSoon.length}</span>
           </h2>
           <p className="today-block__desc">
-            已逾期或未来 7 天内到期的人。点「已联系」会记一次接触，并按 {cycleDays} 天周期重算下次提醒。
+            已逾期或未来 7 天内到期的人。
           </p>
           <ul className="today-list">
             {overdue.map((item) => (
@@ -395,7 +405,7 @@ export default function TodayPage() {
             最近生日
             <span className="today-block__count">{birthdays.length}</span>
           </h2>
-          <p className="today-block__desc">30 天内过生日的人，从档案里的「生日」字段算出。</p>
+          <p className="today-block__desc">未来 30 天内过生日的人。</p>
           <ul className="today-list">
             {birthdays.map((item) => (
               <Row

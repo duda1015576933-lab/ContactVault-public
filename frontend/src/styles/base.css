@@ -305,10 +305,9 @@ input[type="search"]::-webkit-search-cancel-button {
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid transparent;
-  border-left: 3px solid var(--accent);
+  border: 1px solid var(--line);
   border-radius: var(--radius-xs);
-  background: var(--accent-soft);
+  background: var(--surface-sunken);
   color: var(--ink);
   font-size: var(--text-sm);
   line-height: var(--leading-base);
@@ -317,19 +316,19 @@ input[type="search"]::-webkit-search-cancel-button {
 .notice svg {
   flex: none;
   margin-top: 0.15rem;
-  color: var(--accent-strong);
+  color: var(--ink-muted);
 }
 
 .notice__title {
   display: block;
   font-weight: 600;
-  color: var(--accent-strong);
+  color: var(--ink);
   margin-bottom: 0.1rem;
 }
 
 .notice--seal {
   background: var(--seal-soft);
-  border-left-color: var(--seal);
+  border-color: color-mix(in srgb, var(--seal) 42%, var(--line));
 }
 
 .notice--seal svg,

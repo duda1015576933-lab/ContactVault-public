@@ -169,3 +169,12 @@ test("调整时间范围会重新检索", async () => {
   fireEvent.change(range, { target: { value: range.querySelector("option:not([value=''])")?.getAttribute("value") ?? "year" } });
   await waitFor(() => expect(msgs.mock.calls.length).toBeGreaterThanOrEqual(2));
 });
+
+test("搜索框有输入时展示一键清空按钮", async () => {
+  renderPage();
+  const input = await screen.findByPlaceholderText(/例如：爬山/);
+  fireEvent.change(input, { target: { value: "测试词" } });
+  const clearBtn = screen.getByRole("button", { name: "清空搜索词" });
+  fireEvent.click(clearBtn);
+  expect((input as HTMLInputElement).value).toBe("");
+});

@@ -299,7 +299,7 @@ export default function ContactsPage() {
             抽取队列
           </Link>
           <Link className="btn btn-quiet" to="/contacts/pick">
-            挑人要维护的人
+            挑出要维护的人
           </Link>
           <button
             type="button"
@@ -334,6 +334,16 @@ export default function ContactsPage() {
             onChange={(event) => setQ(event.target.value)}
             autoComplete="off"
           />
+          {q && (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="清空搜索词"
+              onClick={() => setQ("")}
+            >
+              ×
+            </button>
+          )}
         </div>
 
       </div>
@@ -371,7 +381,7 @@ export default function ContactsPage() {
             清空周期
           </button>
           <button type="button" className="btn btn-quiet" onClick={exitBatch}>
-            退出
+            退出批量
           </button>
           {batchMsg && <span className="meta">{batchMsg}</span>}
         </div>
@@ -389,7 +399,7 @@ export default function ContactsPage() {
                 className="btn btn-quiet"
                 onClick={() => setAttempt((value) => value + 1)}
               >
-                重试
+                重新读取
               </button>
             </div>
           </div>
@@ -397,7 +407,11 @@ export default function ContactsPage() {
       )}
 
       {showSkeleton && (
-        <div className="contact-grid" aria-label="正在读取档案" aria-busy="true">
+        <div
+          className={"contact-grid" + (density === "compact" ? " contact-grid--compact" : "")}
+          aria-label="正在读取档案"
+          aria-busy="true"
+        >
           {Array.from({ length: 6 }, (_, index) => (
             <div className="skeleton skeleton--card" key={index} />
           ))}
@@ -454,7 +468,7 @@ export default function ContactsPage() {
               <>
                 <Link className="btn btn-primary" to="/import">
                   <Icon name="import" size={16} />
-                  导入记录
+                  去导入聊天记录
                 </Link>
                 <button
                   type="button"
@@ -470,10 +484,6 @@ export default function ContactsPage() {
                   <Icon name="file" size={16} />
                   {demoBusy ? "准备中…" : "先看一份示例档案"}
                 </button>
-                <Link className="link-arrow" to="/search">
-                  看看检索页
-                  <Icon name="arrow-right" size={15} />
-                </Link>
               </>
             }
           >
@@ -520,23 +530,18 @@ export default function ContactsPage() {
                     </div>
                   </div>
 
-                  {contact.relation && contact.relation !== "other" && (
-                    <div className="contact-card__tags chip-row">
+                  <div className="contact-card__tags chip-row">
+                    {contact.relation && contact.relation !== "other" && (
                       <span className="chip chip--relation">
                         {RELATION_OPTIONS.find((item) => item.value === contact.relation)?.label}
                       </span>
-                    </div>
-                  )}
-
-                  {contact.tags.length > 0 && (
-                    <div className="contact-card__tags chip-row">
-                      {contact.tags.slice(0, 3).map((tag) => (
-                        <span className="chip" key={tag}>
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                    )}
+                    {contact.tags.slice(0, 3).map((tag) => (
+                      <span className="chip" key={tag}>
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
 
                   <div className="contact-card__stats">
                     <span>{formatMessages(contact.message_count)}</span>
@@ -611,7 +616,7 @@ export default function ContactsPage() {
               <Icon name="alert" size={16} />
               {loadMoreError}
               <button type="button" className="btn btn-quiet" onClick={loadMore}>
-                重试
+                重新加载
               </button>
             </p>
           )}

@@ -167,7 +167,7 @@ function PreviewPanel({
           <span className="preview__title">字段映射</span>
           {fields.map((field) => (
             <div className="mapping__row" key={field}>
-              <span className="chip chip--accent">{FIELD_LABELS[field] ?? field}</span>
+              <span className="chip">{FIELD_LABELS[field] ?? field}</span>
               <span className="mapping__arrow" aria-hidden="true">
                 ←
               </span>
@@ -287,6 +287,7 @@ export default function ImportPage() {
   const wxPollRef = useRef<number | null>(null);
   const [repairSender, setRepairSender] = useState(false);
   const [cleaning, setCleaning] = useState(false);
+  const [confirmCleanup, setConfirmCleanup] = useState(false);
 
   function stopWxPoll() {
     if (wxPollRef.current !== null) {
@@ -400,6 +401,10 @@ export default function ImportPage() {
     setTab(next);
     setError("");
     setResult("");
+    setSavedNote(null);
+    setNoteExtractMsg("");
+    setNoteCloudConfirm(null);
+    setConfirmCleanup(false);
   }
 
   function handleTabKey(event: ReactKeyboardEvent<HTMLButtonElement>, current: Tab) {
@@ -647,7 +652,7 @@ export default function ImportPage() {
   }
 
   function runCleanup() {
-    if (!window.confirm("删除引用「我」说的话的事实？此操作不可撤销。")) return;
+    setConfirmCleanup(false);
     setCleaning(true);
     cleanupMeFacts()
       .then((data) => setResult(`已清理 ${data.deleted} 条由「我」产生的事实。`))
@@ -762,7 +767,6 @@ export default function ImportPage() {
   return (
     <section>
       <PageHeader
-        eyebrow="进料 · 归档"
         title="导入"
         lede="三条入口：导出的聊天文件、微信数据目录，或者随手记一笔。"
       />
@@ -842,13 +846,9 @@ export default function ImportPage() {
                 autoComplete="off"
                 disabled={batchFiles.length > 0 || split}
               />
-              <span className="field__hint">
-                {pickedName
-                  ? `本次文件：${pickedName}`
-                  : split
-                    ? "已启用按联系人列自动拆人导入"
-                    : ""}
-              </span>
+              {split && (
+                <span className="field__hint">已启用按联系人列自动拆人导入</span>
+              )}
             </div>
           </div>
 
@@ -997,47 +997,7 @@ export default function ImportPage() {
               <Icon name="check" size={16} />
               <div>
                 <div>{result}</div>
-                {noteExtractMsg && <p className="meta">{noteExtractMsg}</p>}
-                {noteCloudConfirm && (
-                  <div className="notice" role="alertdialog" aria-label="笔记提炼发送确认" style={{ marginTop: 8 }}>
-                    <Icon name="alert" size={16} />
-                    <div>
-                      将把这条记录发送到 {noteCloudConfirm.host}（{noteCloudConfirm.model}）提炼要点。
-                      <div className="notice__actions">
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={() => runNoteExtract(true)}
-                        >
-                          确认并提炼
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-quiet"
-                          onClick={() => setNoteCloudConfirm(null)}
-                        >
-                          取消
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
                 <div className="notice__actions">
-                  {savedNote && (
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={noteExtracting}
-                      onClick={() => runNoteExtract(false)}
-                    >
-                      {noteExtracting ? "提炼中…" : "从这条记录提炼画像要点"}
-                    </button>
-                  )}
-                  {savedNote?.contact_id && (
-                    <Link className="btn" to={`/contacts/${savedNote.contact_id}`}>
-                      查看该联系人档案
-                    </Link>
-                  )}
                   <Link className="btn" to="/contacts/pick">
                     接下来：挑出要维护的人
                   </Link>
@@ -1208,22 +1168,52 @@ export default function ImportPage() {
           )}
 
           {result && (
-            <div className="notice" role="status">
-              <Icon name="check" size={16} />
+            <div
+              className={confirmCleanup ? "notice notice--seal" : "notice"}
+              role={confirmCleanup ? "alertdialog" : "status"}
+              aria-label={confirmCleanup ? "清理确认" : undefined}
+            >
+              <Icon name={confirmCleanup ? "alert" : "check"} size={16} />
               <div>
-                <div>{result}</div>
+                <div>
+                  {confirmCleanup
+                    ? "确定删除引用「我」说的话的事实？此操作不可撤销。"
+                    : result}
+                </div>
                 <div className="notice__actions">
-                  <Link className="btn" to="/contacts/pick">
-                    接下来：挑出要维护的人
-                  </Link>
-                  <button
-                    type="button"
-                    className="btn btn-quiet"
-                    onClick={runCleanup}
-                    disabled={cleaning}
-                  >
-                    {cleaning ? "清理中…" : "清理「我」产生的事实"}
-                  </button>
+                  {confirmCleanup ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn is-danger"
+                        onClick={runCleanup}
+                        disabled={cleaning}
+                      >
+                        {cleaning ? "清理中…" : "确认清理事实"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        onClick={() => setConfirmCleanup(false)}
+                      >
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Link className="btn" to="/contacts/pick">
+                        接下来：挑出要维护的人
+                      </Link>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        onClick={() => setConfirmCleanup(true)}
+                        disabled={cleaning}
+                      >
+                        {cleaning ? "清理中…" : "清理「我」产生的事实"}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -1244,7 +1234,7 @@ export default function ImportPage() {
             <div>
               <h2 className="panel__title panel__title--lg">手动记一笔</h2>
             </div>
-            {presetName && <span className="chip chip--accent">来自 {presetName} 的档案</span>}
+            {presetName && <span className="chip">来自 {presetName} 的档案</span>}
           </div>
 
           <div className="field">
@@ -1315,54 +1305,56 @@ export default function ImportPage() {
           )}
 
           {result && (
-            <div className="notice" role="status">
-              <Icon name="check" size={16} />
+            <div
+              className="notice"
+              role={noteCloudConfirm ? "alertdialog" : "status"}
+              aria-label={noteCloudConfirm ? "笔记提炼发送确认" : undefined}
+            >
+              <Icon name={noteCloudConfirm ? "alert" : "check"} size={16} />
               <div>
-                <div>{result}</div>
-                {noteExtractMsg && <p className="meta">{noteExtractMsg}</p>}
-                {noteCloudConfirm && (
-                  <div className="notice" role="alertdialog" aria-label="笔记提炼发送确认" style={{ marginTop: 8 }}>
-                    <Icon name="alert" size={16} />
-                    <div>
-                      将把这条记录发送到 {noteCloudConfirm.host}（{noteCloudConfirm.model}）提炼要点。
-                      <div className="notice__actions">
+                <div>
+                  {noteCloudConfirm
+                    ? `将把这条记录发送到 ${noteCloudConfirm.host}（${noteCloudConfirm.model}）提炼要点。`
+                    : result}
+                </div>
+                {!noteCloudConfirm && noteExtractMsg && <p className="meta">{noteExtractMsg}</p>}
+                <div className="notice__actions">
+                  {noteCloudConfirm ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => runNoteExtract(true)}
+                      >
+                        确认并提炼
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        onClick={() => setNoteCloudConfirm(null)}
+                      >
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {savedNote && (
                         <button
                           type="button"
                           className="btn btn-primary"
-                          onClick={() => runNoteExtract(true)}
+                          disabled={noteExtracting}
+                          onClick={() => runNoteExtract(false)}
                         >
-                          确认并提炼
+                          {noteExtracting ? "提炼中…" : "从这条记录提炼画像要点"}
                         </button>
-                        <button
-                          type="button"
-                          className="btn btn-quiet"
-                          onClick={() => setNoteCloudConfirm(null)}
-                        >
-                          取消
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-                <div className="notice__actions">
-                  {savedNote && (
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={noteExtracting}
-                      onClick={() => runNoteExtract(false)}
-                    >
-                      {noteExtracting ? "提炼中…" : "从这条记录提炼画像要点"}
-                    </button>
+                      )}
+                      {savedNote?.contact_id && (
+                        <Link className="btn" to={`/contacts/${savedNote.contact_id}`}>
+                          查看该联系人档案
+                        </Link>
+                      )}
+                    </>
                   )}
-                  {savedNote?.contact_id && (
-                    <Link className="btn" to={`/contacts/${savedNote.contact_id}`}>
-                      查看该联系人档案
-                    </Link>
-                  )}
-                  <Link className="btn" to="/contacts/pick">
-                    接下来：挑出要维护的人
-                  </Link>
                 </div>
               </div>
             </div>

@@ -141,6 +141,19 @@ export default function PickPage() {
             }}
             autoComplete="off"
           />
+          {q && (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="清空搜索词"
+              onClick={() => {
+                setQ("");
+                setShown(40);
+              }}
+            >
+              ×
+            </button>
+          )}
         </div>
         <button type="button" className="btn btn-quiet" onClick={recommend}>
           按消息数推荐 30 位
@@ -151,10 +164,10 @@ export default function PickPage() {
       </div>
 
       {status === "loading" && (
-        <div className="stack">
-          <div className="skeleton" />
-          <div className="skeleton" />
-          <div className="skeleton" />
+        <div className="pick-list pick-skeleton" aria-busy="true" aria-label="正在读取联系人">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div className="skeleton skeleton-row" key={index} />
+          ))}
         </div>
       )}
 

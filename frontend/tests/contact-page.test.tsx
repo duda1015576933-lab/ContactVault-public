@@ -120,14 +120,14 @@ test("档案页渲染简报、画像与时间线区块", async () => {
 test("记一笔：展开表单、填写并保存成功", async () => {
   const touch = vi.spyOn(api, "touchContact").mockResolvedValue({ ok: true, previous: null, followup_id: 1, event_id: 2 } as never);
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
 
   fireEvent.click(screen.getByRole("button", { name: /记一笔/ }));
   const channel = screen.getByLabelText("接触渠道") as HTMLSelectElement;
   const note = screen.getByLabelText("这次聊了什么") as HTMLInputElement;
   fireEvent.change(channel, { target: { value: "见面" } });
   fireEvent.change(note, { target: { value: "聊了比赛" } });
-  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存记录" }));
 
   await waitFor(() => expect(touch).toHaveBeenCalled());
   expect(touch.mock.calls[0][1]).toMatchObject({ channel: "见面", note: "聊了比赛" });
@@ -137,10 +137,10 @@ test("记一笔：展开表单、填写并保存成功", async () => {
 test("记一笔：保存失败提示错误", async () => {
   vi.spyOn(api, "touchContact").mockRejectedValue(new Error("网络错误"));
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
 
   fireEvent.click(screen.getByRole("button", { name: /记一笔/ }));
-  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存记录" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("网络错误");
 });
@@ -148,7 +148,7 @@ test("记一笔：保存失败提示错误", async () => {
 test("档案内跳转与关系简报区块", async () => {
   Element.prototype.scrollIntoView = vi.fn();
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
 
   const nav = screen.getByRole("navigation", { name: "档案内跳转" });
   const items = nav.querySelectorAll("button");
@@ -166,7 +166,7 @@ test("服务号标记与归档操作", async () => {
   const archive = vi.spyOn(api, "archiveContact").mockResolvedValue(CONTACT as never);
   vi.spyOn(window, "confirm").mockReturnValue(true);
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
 
   fireEvent.click(screen.getByRole("button", { name: "标为服务号/机构" }));
   await waitFor(() => expect(tier).toHaveBeenCalledWith(1, "service"));
@@ -183,7 +183,7 @@ test("待确认批量：全部采纳只取硬事实，全部忽略取全部", as
   vi.spyOn(api, "getPendingGroups").mockResolvedValue({ groups } as never);
   const bulk = vi.spyOn(api, "bulkDecide").mockResolvedValue({ updated: 2 } as never);
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
 
   const accept = await screen.findByRole("button", { name: /全部采纳/ });
   fireEvent.click(accept);
@@ -197,7 +197,7 @@ test("待确认批量：全部采纳只取硬事实，全部忽略取全部", as
 test("导出 Markdown 触发下载", async () => {
   const spy = vi.spyOn(api, "exportContactMarkdown").mockResolvedValue("张三.md");
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   fireEvent.click(screen.getByRole("button", { name: "导出 Markdown" }));
   await waitFor(() => expect(spy).toHaveBeenCalledWith(1, "张三"));
 });
@@ -208,7 +208,7 @@ test("批量采纳失败时给出提示", async () => {
   } as never);
   vi.spyOn(api, "bulkDecide").mockRejectedValue(new Error("批量失败"));
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   fireEvent.click(await screen.findByRole("button", { name: /全部采纳/ }));
   expect(await screen.findByRole("alert")).toHaveTextContent("批量失败");
 });
@@ -257,7 +257,7 @@ test("档案页：手动添加要点并支持点击引用跳转原消息", async
   });
 
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
 
   // 点击引用跳回原聊天消息（已在当前页，不应重复请求）
   const quoteBtn = await screen.findByRole("button", { name: "「我对花生过敏」" });

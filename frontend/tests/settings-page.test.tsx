@@ -167,7 +167,7 @@ test("模型配置校验：清空地址后不提交", async () => {
   fireEvent.click(screen.getAllByRole("radio").at(-1) as HTMLElement);
   const url = screen.getByLabelText(/接口地址|Base URL|地址/);
   fireEvent.change(url, { target: { value: "" } });
-  fireEvent.click(screen.getByRole("button", { name: "仅保存" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存模型设置" }));
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(api.saveModelConfig).not.toHaveBeenCalled();
 });
@@ -211,7 +211,7 @@ test("保存配置失败展示错误", async () => {
   vi.spyOn(api, "saveModelConfig").mockRejectedValue(new Error("保存不了"));
   renderPage();
   await screen.findByRole("heading", { name: "设置" });
-  fireEvent.click(screen.getByRole("button", { name: "仅保存" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存模型设置" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("保存不了");
 });
 
@@ -247,7 +247,7 @@ test("云模型缺 Key 时校验拦截", async () => {
   renderPage();
   await screen.findByRole("heading", { name: "设置" });
   fireEvent.click(screen.getAllByRole("radio").at(-1) as HTMLElement);
-  fireEvent.click(screen.getByRole("button", { name: "仅保存" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存模型设置" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/Key/);
 });
 

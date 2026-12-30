@@ -323,15 +323,7 @@ export default function App() {
           </nav>
 
           <div className="sidebar-foot">
-            <div className="local-note">
-              <Icon name="shield" size={16} />
-              <div>
-                <strong>数据只存本机</strong>
-                「文件」导入官方导出的聊天；「微信目录」直读属高级功能。
-              </div>
-            </div>
             {!isMobile && <div className="tool-list">{tools}</div>}
-            <div className="sidebar-meta">CV · LOCAL · 2026</div>
           </div>
         </aside>
 

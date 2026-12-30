@@ -92,7 +92,7 @@ afterEach(() => vi.restoreAllMocks());
 test("时间线渲染消息与事件，并能加载更早", async () => {
   const more = vi.spyOn(api, "getMessages");
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   expect(await screen.findByText("周五打球？")).toBeInTheDocument();
   expect(screen.getByText("行")).toBeInTheDocument();
   expect(screen.getByText("记了一笔")).toBeInTheDocument();
@@ -105,7 +105,7 @@ test("时间线渲染消息与事件，并能加载更早", async () => {
 test("展开待确认后可单条采用与整组忽略", async () => {
   const bulk = vi.spyOn(api, "bulkDecide").mockResolvedValue({ updated: 1 } as never);
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   fireEvent.click(screen.getByRole("button", { name: "展开待确认" }));
   fireEvent.click((await screen.findAllByRole("button", { name: "用这条" }))[0]);
   await waitFor(() => expect(bulk).toHaveBeenCalledWith([31], "accept"));
@@ -116,7 +116,7 @@ test("展开待确认后可单条采用与整组忽略", async () => {
 test("编辑姓名标签关系并保存", async () => {
   const save = vi.spyOn(api, "saveContactTags").mockResolvedValue(CONTACT as never);
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   fireEvent.click(screen.getByRole("button", { name: "编辑姓名/标签/关系" }));
   const dialog = await screen.findByRole("dialog");
   expect(dialog).toBeInTheDocument();
@@ -151,7 +151,7 @@ test("云端抽取：确认发送后才启动任务", async () => {
   } as never);
 
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   fireEvent.click(screen.getByRole("button", { name: "抽取新内容" }));
   fireEvent.click(await screen.findByRole("button", { name: "确认并开始" }));
   await waitFor(() => expect(start).toHaveBeenCalled());
@@ -186,11 +186,11 @@ test("画像要点可编辑保存与删除", async () => {
   const remove = vi.spyOn(api, "deleteFact").mockResolvedValue({ ok: true } as never);
 
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   const editBtns = await screen.findAllByRole("button", { name: "修改所在城市" });
   fireEvent.click(editBtns[0]);
   fireEvent.change(screen.getAllByLabelText("修改所在城市")[0], { target: { value: "深圳" } });
-  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
   await waitFor(() => expect(patch).toHaveBeenCalled());
 
   fireEvent.click(screen.getByRole("button", { name: "删除所在城市" }));
@@ -203,7 +203,7 @@ test("旧版字段可一键驳回", async () => {
   } as never);
   const reject = vi.spyOn(api, "rejectLegacyFacts").mockResolvedValue({ deleted: 1 } as never);
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   fireEvent.click(await screen.findByRole("button", { name: "驳回旧字段" }));
   await waitFor(() => expect(reject).toHaveBeenCalledWith(1));
 });
@@ -228,7 +228,7 @@ test("提示补抽最近消息可启动抽取", async () => {
   } as never);
   vi.spyOn(api, "getExtractTask").mockResolvedValue({ id: "t2", status: "running", messages: 0, inserted: 0, pending: 0, dropped: 0 } as never);
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   fireEvent.click(await screen.findByRole("button", { name: /补抽最近 500 条/ }));
   await waitFor(() => expect(start).toHaveBeenCalled());
 });
@@ -260,7 +260,7 @@ test("画像历史可展开查看旧值", async () => {
     expired_total: 0,
   } as never);
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   fireEvent.click(await screen.findByRole("button", { name: /历史 1 条/ }));
   expect(await screen.findByText("深圳")).toBeInTheDocument();
 });
@@ -268,8 +268,10 @@ test("画像历史可展开查看旧值", async () => {
 test("删除联系人需确认后调用接口", async () => {
   const del = vi.spyOn(api, "deleteContact").mockResolvedValue({ ok: true } as never);
   renderPage();
-  await screen.findByText("张三");
-  fireEvent.click(screen.getByRole("button", { name: "删除" }));
+  await screen.findByRole("heading", { name: "张三" });
+  fireEvent.click(screen.getByRole("button", { name: "删除联系人" }));
+  expect(del).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "确认删除联系人" }));
   await waitFor(() => expect(del).toHaveBeenCalled());
 });
 
@@ -277,7 +279,7 @@ test("服务号档案可切回个人", async () => {
   vi.spyOn(api, "getContact").mockResolvedValue({ ...CONTACT, tier: "service" } as never);
   const tier = vi.spyOn(api, "setTier").mockResolvedValue(CONTACT as never);
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   fireEvent.click(screen.getByRole("button", { name: "标为个人" }));
   await waitFor(() => expect(tier).toHaveBeenCalled());
 });
@@ -314,11 +316,11 @@ test("抽取任务运行时显示进度并可取消", async () => {
   const cancel = vi.spyOn(api, "cancelExtractTask").mockResolvedValue({ ok: true } as never);
 
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   fireEvent.click(screen.getByRole("button", { name: "抽取新内容" }));
 
   expect(await screen.findByRole("progressbar")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  fireEvent.click(screen.getByRole("button", { name: "停止抽取" }));
   await waitFor(() => expect(cancel).toHaveBeenCalledWith("t9"));
 });
 
@@ -351,7 +353,7 @@ test("删除画像要点后可撤销", async () => {
   const restore = vi.spyOn(api, "restoreFact").mockResolvedValue({ ok: true } as never);
 
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
   fireEvent.click(await screen.findByRole("button", { name: "删除所在城市" }));
   fireEvent.click(await screen.findByRole("button", { name: "撤销" }));
   await waitFor(() => expect(restore).toHaveBeenCalled());
@@ -394,7 +396,7 @@ test("云端模式下补抽最近 500 条与全量重抽都必须先弹确认", 
   } as never);
 
   renderPage();
-  await screen.findByText("张三");
+  await screen.findByRole("heading", { name: "张三" });
 
   // 补抽最近 500 条 → 不能直接启动，必须弹出确认弹窗
   fireEvent.click(await screen.findByRole("button", { name: /补抽最近 500 条/ }));

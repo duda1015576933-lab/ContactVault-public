@@ -119,7 +119,7 @@ test("批量选择、排队抽取与套用周期", async () => {
   fireEvent.click(screen.getByRole("button", { name: "清空周期" }));
   await waitFor(() => expect(cycle).toHaveBeenCalledWith([1], null));
 
-  fireEvent.click(screen.getByRole("button", { name: "退出" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "退出批量" })[0]);
   expect(screen.queryByRole("region", { name: "批量操作" })).not.toBeInTheDocument();
 });
 
@@ -139,5 +139,5 @@ test("已归档联系人取消归档，错误态可重试", async () => {
   fireEvent.click(screen.getAllByRole("button", { name: /我的人脉/ })[0]);
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(screen.getByText("联系人读不出来")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
 });

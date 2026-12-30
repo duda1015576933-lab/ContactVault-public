@@ -334,21 +334,26 @@ export default function SettingsPage() {
     }
   }
 
+  const shownPrefs = prefs ?? { default_cycle_days: 30, quiet_days: 90, snooze_days: 7 };
+
   return (
     <section>
-      <PageHeader
-        eyebrow="设置 · 本机"
-        title="设置"
-      />
+      <PageHeader title="设置" />
 
       {loading && (
         <section className="panel settings-section" aria-busy="true" aria-label="正在读取模型设置">
           <div className="panel__head">
-            <div>
-              <h2 className="panel__title">抽取模型</h2>
-            </div>
+            <div className="skeleton skeleton-line skeleton-line--title" />
           </div>
-          <div className="skeleton skeleton--settings" aria-hidden="true" />
+          <div className="choice-grid">
+            <div className="skeleton skeleton-choice" />
+            <div className="skeleton skeleton-choice" />
+          </div>
+          <div className="skeleton skeleton-row" />
+          <div className="btn-row">
+            <div className="skeleton skeleton-btn" />
+            <div className="skeleton skeleton-btn" />
+          </div>
         </section>
       )}
 
@@ -427,11 +432,11 @@ export default function SettingsPage() {
                     <option key={name} value={name} />
                   ))}
                 </datalist>
-                <span className="field__hint">
-                  {config?.ollama_models?.length
-                    ? "下面是从本机 ollama list 读到的模型，可直接选。"
-                    : ""}
-                </span>
+                {Boolean(config?.ollama_models?.length) && (
+                  <span className="field__hint">
+                    下面是从本机 ollama list 读到的模型，可直接选。
+                  </span>
+                )}
               </div>
             )}
 
@@ -520,7 +525,7 @@ export default function SettingsPage() {
 
             <div className="btn-row">
               <button type="submit" className="btn" disabled={saving}>
-                {saving && !testing ? "保存中…" : "仅保存"}
+                {saving && !testing ? "保存中…" : "保存模型设置"}
               </button>
               <button
                 type="button"
@@ -577,7 +582,7 @@ export default function SettingsPage() {
                 <h2 className="panel__title" id="settings-data">
                   本机数据
                 </h2>
-                <p className="panel__desc">
+                <p className="panel__desc settings-data-desc">
                   {stats
                     ? `${stats.all_contacts ?? stats.contacts - (stats.service ?? 0)} 位联系人` +
                       `（另有服务号 ${stats.service ?? 0} 位、已归档 ${stats.archived ?? 0} 位）` +
@@ -699,64 +704,62 @@ export default function SettingsPage() {
               </div>
               {prefsSaved && <span className="pill" data-tone="ok">已保存</span>}
             </div>
-            {prefs ? (
-              <>
-                <div className="panel-row prefs-row">
-                  <div className="field">
-                    <label className="field__label" htmlFor="pref-cycle">
-                      默认跟进周期（天）
-                    </label>
-                    <input
-                      id="pref-cycle"
-                      type="number"
-                      min={1}
-                      max={365}
-                      value={prefs.default_cycle_days}
-                      onChange={(event) =>
-                        updatePref("default_cycle_days", Number(event.target.value))
-                      }
-                    />
-                    <span className="field__hint">新设周期和「已联系」会按这个天数重算提醒。</span>
-                  </div>
-                  <div className="field">
-                    <label className="field__label" htmlFor="pref-quiet">
-                      多久没聊算「很久没聊」（天）
-                    </label>
-                    <input
-                      id="pref-quiet"
-                      type="number"
-                      min={7}
-                      max={730}
-                      value={prefs.quiet_days}
-                      onChange={(event) => updatePref("quiet_days", Number(event.target.value))}
-                    />
-                    <span className="field__hint">超过这个天数没消息，会出现在今日页「很久没聊」。</span>
-                  </div>
-                  <div className="field">
-                    <label className="field__label" htmlFor="pref-snooze">
-                      「稍后」默认天数
-                    </label>
-                    <input
-                      id="pref-snooze"
-                      type="number"
-                      min={1}
-                      max={365}
-                      value={prefs.snooze_days}
-                      onChange={(event) => updatePref("snooze_days", Number(event.target.value))}
-                    />
-                    <span className="field__hint">点「稍后」时默认延后这么多天。</span>
-                  </div>
-                </div>
-                <div className="btn-row">
-                  <button type="button" className="btn btn-primary" onClick={savePrefs}>
-                    保存偏好
-                  </button>
-                  <span className="meta">改动只影响之后的提醒，不改已排好的到期日。</span>
-                </div>
-              </>
-            ) : (
-              <div className="skeleton" aria-hidden="true" />
-            )}
+            <div className="panel-row prefs-row">
+              <div className="field">
+                <label className="field__label" htmlFor="pref-cycle">
+                  默认跟进周期（天）
+                </label>
+                <input
+                  id="pref-cycle"
+                  type="number"
+                  min={1}
+                  max={365}
+                  disabled={!prefs}
+                  value={shownPrefs.default_cycle_days}
+                  onChange={(event) =>
+                    updatePref("default_cycle_days", Number(event.target.value))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label className="field__label" htmlFor="pref-quiet">
+                  多久没聊算「很久没聊」（天）
+                </label>
+                <input
+                  id="pref-quiet"
+                  type="number"
+                  min={7}
+                  max={730}
+                  disabled={!prefs}
+                  value={shownPrefs.quiet_days}
+                  onChange={(event) => updatePref("quiet_days", Number(event.target.value))}
+                />
+              </div>
+              <div className="field">
+                <label className="field__label" htmlFor="pref-snooze">
+                  「稍后」默认天数
+                </label>
+                <input
+                  id="pref-snooze"
+                  type="number"
+                  min={1}
+                  max={365}
+                  disabled={!prefs}
+                  value={shownPrefs.snooze_days}
+                  onChange={(event) => updatePref("snooze_days", Number(event.target.value))}
+                />
+              </div>
+            </div>
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!prefs}
+                onClick={savePrefs}
+              >
+                保存偏好
+              </button>
+            </div>
           </section>
 
           <section className="panel settings-section" aria-labelledby="settings-security">
@@ -765,7 +768,7 @@ export default function SettingsPage() {
                 <h2 className="panel__title" id="settings-security">
                   应用锁
                 </h2>
-                <p className="panel__desc">
+                <p className="panel__desc settings-data-desc">
                   离开电脑时遮住档案。PIN 只锁界面，数据库本身没有加密。
                 </p>
               </div>
@@ -860,7 +863,7 @@ export default function SettingsPage() {
                 <h2 className="panel__title" id="settings-about">
                   关于
                 </h2>
-                <p className="panel__desc">人脉档案 ContactVault 0.3.0 · 本机单机版</p>
+                <p className="panel__desc settings-data-desc">人脉档案 ContactVault 0.3.0 · 本机单机版</p>
               </div>
             </div>
             <ul className="about-list">

@@ -38,16 +38,6 @@
   box-shadow: var(--shadow-lg);
 }
 
-.lock-card::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  background: var(--seal);
-}
-
 .lock-mark {
   display: grid;
   place-items: center;

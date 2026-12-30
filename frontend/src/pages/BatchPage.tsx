@@ -34,6 +34,7 @@ export default function BatchPage() {
   const [starting, setStarting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -108,8 +109,8 @@ export default function BatchPage() {
       .finally(() => setBusyId(""));
   }
 
-  function clearHistory() {
-    if (!window.confirm("清空已完成、失败和取消的任务记录？不会删除任何联系人数据。")) return;
+  function confirmClearHistory() {
+    setConfirmClear(false);
     clearExtractTasks()
       .then((data) => setMessage(`已清理 ${data.deleted} 条任务记录。`))
       .catch((err: Error) => setError(err.message || "清空失败"));
@@ -231,14 +232,42 @@ export default function BatchPage() {
           <button type="button" className="btn btn-quiet" onClick={togglePause}>
             {paused ? "继续队列" : "暂停队列"}
           </button>
-          <button type="button" className="btn btn-quiet" onClick={clearHistory}>
-            清空历史
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => setConfirmClear((value) => !value)}
+          >
+            清空已完成记录
           </button>
           <span className="meta">
             待抽取 {pending} 位 · 队列中 {queued} 个 · 运行中 {running} 个
             {paused ? " · 已暂停" : ""} · 最近失败 {failed} 条
           </span>
         </div>
+        {confirmClear && (
+          <div className="notice notice--seal" role="region" aria-label="清空记录确认">
+            <Icon name="alert" size={16} />
+            <div>
+              清空已完成、失败和已取消的任务记录？（不会删除任何联系人数据）
+              <div className="notice__actions">
+                <button
+                  type="button"
+                  className="btn is-danger"
+                  onClick={confirmClearHistory}
+                >
+                  确认清空记录
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={() => setConfirmClear(false)}
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {message && <p className="meta" role="status">{message}</p>}
         {error && (
           <p className="alert" role="alert">
@@ -284,7 +313,7 @@ export default function BatchPage() {
                         )
                       }
                     >
-                      取消
+                      停止抽取
                     </button>
                   )}
                   {!active && task.status !== "done" && (
@@ -294,7 +323,7 @@ export default function BatchPage() {
                       disabled={busyId === task.id}
                       onClick={() => retryTask(task.id)}
                     >
-                      {busyId === task.id ? "排队中…" : "重试"}
+                      {busyId === task.id ? "排队中…" : "重新排队"}
                     </button>
                   )}
                 </div>

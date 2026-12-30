@@ -1,7 +1,7 @@
 ﻿import type { ReactNode } from "react";
 
 interface PageHeaderProps {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   lede?: string;
   children?: ReactNode;
@@ -11,7 +11,7 @@ export function PageHeader({ eyebrow, title, lede, children }: PageHeaderProps) 
   return (
     <header className="page-head">
       <div>
-        <p className="eyebrow">{eyebrow}</p>
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1>{title}</h1>
         {lede && <p className="lede">{lede}</p>}
       </div>

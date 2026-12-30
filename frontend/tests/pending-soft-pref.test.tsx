@@ -176,6 +176,12 @@ test("标注不影响交互：用这条 / 都不要 仍可用，且点击仍是 
 
   fireEvent.click(accepts[0]);
   await waitFor(() => expect(bulk).toHaveBeenCalledWith([11], "accept"));
+
+  // 整行可点：点候选文本行也能直接触发 accept，且按钮不重复触发
+  bulk.mockClear();
+  fireEvent.click(screen.getByText("游泳"));
+  await waitFor(() => expect(bulk).toHaveBeenCalledTimes(1));
+  expect(bulk).toHaveBeenCalledWith([12], "accept");
 });
 
 test("软硬混合时，说明只点名软偏好字段并同时保留硬事实分组", async () => {

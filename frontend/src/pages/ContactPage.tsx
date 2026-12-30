@@ -131,6 +131,7 @@ export default function ContactPage() {
   const [pendingOpen, setPendingOpen] = useState(false);
   const [pendingBusy, setPendingBusy] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [coverage, setCoverage] = useState<Coverage | null>(null);
   const [suggest, setSuggest] = useState<SuggestItem[]>([]);
   const [confirmFull, setConfirmFull] = useState(false);
@@ -503,7 +504,7 @@ export default function ContactPage() {
 
   function removeContact() {
     if (!contact) return;
-    if (!window.confirm("删除会同时删除该联系人的聊天原文，且不可恢复。确定删除？")) return;
+    setConfirmDelete(false);
     deleteContact(contact.id, true)
       .then(() => navigate("/contacts"))
       .catch((err: Error) => setFactError(err.message || "删除失败"));
@@ -560,7 +561,7 @@ export default function ContactPage() {
   }, [contactId, attempt]);
 
   useEffect(() => {
-    if (status !== "ready" || !Number.isFinite(contactId)) return;
+    if (!Number.isFinite(contactId)) return;
     let alive = true;
     setMessagesStatus("loading");
     setMessagesError("");
@@ -581,7 +582,7 @@ export default function ContactPage() {
     return () => {
       alive = false;
     };
-  }, [contactId, status, messagesAttempt, focusMessageId]);
+  }, [contactId, attempt, messagesAttempt, focusMessageId]);
 
   useEffect(() => {
     setHighlightId(focusMessageId);
@@ -640,12 +641,26 @@ export default function ContactPage() {
   if (status === "loading") {
     return (
       <div className="stack" aria-busy="true" aria-label="正在读取档案">
-        <div className="skeleton skeleton--head" />
-        <div className="skeleton skeleton--profile" />
+        <div className="profile-card">
+          <div className="profile">
+            <div className="skeleton skeleton-avatar" />
+            <div className="stack stack--tight">
+              <div className="skeleton skeleton-line skeleton-line--name" />
+              <div className="skeleton skeleton-line" style={{ width: "60%" }} />
+            </div>
+          </div>
+          <div className="profile__stats">
+            <div className="skeleton skeleton-row" />
+            <div className="skeleton skeleton-row" />
+            <div className="skeleton skeleton-row" />
+            <div className="skeleton skeleton-row" />
+          </div>
+        </div>
+        <div className="skeleton skeleton-nav" />
+        <div className="skeleton skeleton-brief" />
         <div className="skeleton-stack">
-          <div className="skeleton" />
-          <div className="skeleton" />
-          <div className="skeleton" />
+          <div className="skeleton skeleton-row" />
+          <div className="skeleton skeleton-row" />
         </div>
       </div>
     );
@@ -762,11 +777,37 @@ export default function ContactPage() {
             <button type="button" className="btn btn-quiet" onClick={toggleArchive}>
               {contact.archived ? "取消归档" : "归档"}
             </button>
-            <button type="button" className="btn btn-quiet is-danger" onClick={removeContact}>
-              删除
+            <button
+              type="button"
+              className="btn btn-quiet is-danger"
+              onClick={() => setConfirmDelete((value) => !value)}
+            >
+              删除联系人
             </button>
           </div>
         </header>
+
+        {confirmDelete && (
+          <div className="notice notice--seal" role="region" aria-label="删除联系人确认">
+            <Icon name="alert" size={16} />
+            <div>
+              <span className="notice__title">确定永久删除「{contact.primary_name}」？</span>
+              将同时删除该联系人的全部聊天原文与画像要点，不可恢复。
+              <div className="notice__actions">
+                <button type="button" className="btn is-danger" onClick={removeContact}>
+                  确认删除联系人
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
 
         {touchOpen && (
@@ -789,12 +830,9 @@ export default function ContactPage() {
                 onChange={(event) => setNote(event.target.value)}
               />
               <button className="btn btn-primary" onClick={saveTouch} disabled={savingTouch}>
-                {savingTouch ? "保存中…" : "保存"}
+                {savingTouch ? "保存中…" : "保存记录"}
               </button>
             </div>
-            <p className="meta" style={{ marginTop: 8 }}>
-              保存后会更新「上次接触」和下次到期时间，并写入时间线。
-            </p>
           </div>
         )}
 
@@ -946,7 +984,7 @@ export default function ContactPage() {
                 <span className="chip">聊天最近 {formatDate(brief.summary.message_at)}</span>
               )}
               {brief.summary.contact_source === "manual" && brief.summary.contact_at && (
-                <span className="chip chip--accent">
+                <span className="chip">
                   手动记录 {formatDate(brief.summary.contact_at)}
                 </span>
               )}
@@ -1276,39 +1314,41 @@ export default function ContactPage() {
           );
         })()}
 
-        {estimate && (
-          <p className="meta">
-            {estimate.chunks > 0
-              ? [
-                  `本次 ${estimate.covered_messages} 条`,
-                  estimate.since === null
-                    ? estimate.all_messages
-                      ? `全部共 ${estimate.all_messages} 条`
-                      : ""
-                    : `近 12 个月共 ${estimate.window_total ?? estimate.total_messages} 条`,
-                  estimate.since === null
-                    ? ""
-                    : `占全部 ${estimate.all_messages ?? estimate.total_messages} 条的 ${Math.round(
-                        ((estimate.window_total ?? estimate.total_messages) /
-                          (estimate.all_messages || estimate.total_messages)) *
-                          100
-                      )}%`,
-                  `${estimate.chunks} 段`,
-                  `预计 ${Math.max(1, Math.round(estimate.est_seconds_min / 60))}` +
-                    `–${Math.max(1, Math.round(estimate.est_seconds_max / 60))} 分钟` +
-                    (estimate.cold_start ? "（本地首次装载模型更慢）" : ""),
-                  estimate.est_tokens
-                    ? `约 ${Math.round(estimate.est_tokens / 1000)} 千 tokens（云端按服务商单价计费）`
-                    : "",
-                  estimate.has_more
-                    ? `本窗口还有 ${estimate.remaining} 条未抽；要覆盖更早历史用「全量重抽」`
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              : "没有新的可抽取内容（要重跑历史可点「全量重抽」）"}
-          </p>
-        )}
+        <div className="estimate-slot">
+          {estimate && (
+            <p className="meta">
+              {estimate.chunks > 0
+                ? [
+                    `本次 ${estimate.covered_messages} 条`,
+                    estimate.since === null
+                      ? estimate.all_messages
+                        ? `全部共 ${estimate.all_messages} 条`
+                        : ""
+                      : `近 12 个月共 ${estimate.window_total ?? estimate.total_messages} 条`,
+                    estimate.since === null
+                      ? ""
+                      : `占全部 ${estimate.all_messages ?? estimate.total_messages} 条的 ${Math.round(
+                          ((estimate.window_total ?? estimate.total_messages) /
+                            (estimate.all_messages || estimate.total_messages)) *
+                            100
+                        )}%`,
+                    `${estimate.chunks} 段`,
+                    `预计 ${Math.max(1, Math.round(estimate.est_seconds_min / 60))}` +
+                      `–${Math.max(1, Math.round(estimate.est_seconds_max / 60))} 分钟` +
+                      (estimate.cold_start ? "（本地首次装载模型更慢）" : ""),
+                    estimate.est_tokens
+                      ? `约 ${Math.round(estimate.est_tokens / 1000)} 千 tokens（云端按服务商单价计费）`
+                      : "",
+                    estimate.has_more
+                      ? `本窗口还有 ${estimate.remaining} 条未抽；要覆盖更早历史用「全量重抽」`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : "没有新的可抽取内容（要重跑历史可点「全量重抽」）"}
+            </p>
+          )}
+        </div>
 
         {task && task.status === "interrupted" && (
           <div className="notice" role="status">
@@ -1358,7 +1398,7 @@ export default function ContactPage() {
                 : `${task.done}/${task.total || "?"} 段`}
             </span>
             <button type="button" className="btn btn-quiet" onClick={cancelTask}>
-              取消
+              停止抽取
             </button>
           </div>
         )}
@@ -1422,7 +1462,7 @@ export default function ContactPage() {
                           autoFocus
                         />
                         <button type="button" className="btn" onClick={() => saveEdit(item.id)}>
-                          保存
+                          保存修改
                         </button>
                         <button
                           type="button"
@@ -1481,7 +1521,7 @@ export default function ContactPage() {
                           setDraft(item.value);
                         }}
                       >
-                        改
+                        编辑
                       </button>
                       <button
                         type="button"
@@ -1489,7 +1529,7 @@ export default function ContactPage() {
                         aria-label={`删除${item.field}`}
                         onClick={() => removeFact(item.id)}
                       >
-                        删
+                        删除
                       </button>
                     </span>
                     {expandedField[item.field] && item.history.length > 0 && (
@@ -1598,7 +1638,7 @@ export default function ContactPage() {
                 {pendingGroups.map((group) => (
               <div className="pending-group" key={group.field}>
                 <div className="pending-group__head">
-                  <span className="chip chip--accent">{group.field}</span>
+                  <span className="chip">{group.field}</span>
                   {isSoftPreferenceField(group.field) && (
                     <span className="chip chip--quality-stale">旧单句·未复核</span>
                   )}
@@ -1613,7 +1653,11 @@ export default function ContactPage() {
                 </div>
                 <ul className="pending-list">
                   {group.candidates.map((candidate) => (
-                    <li key={candidate.id} className="pending-item">
+                    <li
+                      key={candidate.id}
+                      className="pending-item pending-item--clickable"
+                      onClick={() => acceptOne(group, candidate.id)}
+                    >
                       <div className="pending-item__body">
                         <span className="pending-item__value">{candidate.value}</span>
                         <span className="pending-item__conf">
@@ -1626,7 +1670,10 @@ export default function ContactPage() {
                       <button
                         type="button"
                         className="btn"
-                        onClick={() => acceptOne(group, candidate.id)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          acceptOne(group, candidate.id);
+                        }}
                       >
                         用这条
                       </button>
@@ -1659,14 +1706,6 @@ export default function ContactPage() {
                 : "暂无记录"}
         </span>
       </div>
-
-      {(messagesStatus === "loading" || messagesStatus === "idle") && (
-        <div className="skeleton-stack" aria-busy="true" aria-label="正在读取聊天记录">
-          <div className="skeleton" />
-          <div className="skeleton" />
-          <div className="skeleton" />
-        </div>
-      )}
 
       {messagesStatus === "error" && (
         <div className="notice notice--seal" role="alert">
@@ -1806,7 +1845,6 @@ export default function ContactPage() {
         <h2 id="tags-dialog-title" className="dialog__title">
           编辑姓名、标签与关系
         </h2>
-        <p className="panel__desc">姓名可改；标签用逗号分隔，别名每行一个；留空表示清空标签或别名。关系决定简报的时效窗口与话术。</p>
         <form
           className="stack"
           onSubmit={(event) => {
@@ -1845,7 +1883,6 @@ export default function ContactPage() {
               defaultValue={contact?.primary_name ?? ""}
               placeholder="例如：钟耀华"
             />
-            <span className="field__hint">导入时文件名乱了、或想改成常用称呼，都在这里改。</span>
           </div>
           <div className="field">
             <label className="field__label" htmlFor="relation-input">
@@ -1874,7 +1911,7 @@ export default function ContactPage() {
               id="tags-input"
               name="tags"
               defaultValue={(contact?.tags ?? []).join("，")}
-              placeholder="同事，大学同学"
+              placeholder="多个标签用逗号分隔，如：同事，大学同学"
             />
           </div>
           <div className="field">
@@ -1886,12 +1923,12 @@ export default function ContactPage() {
               name="aliases"
               rows={3}
               defaultValue={(contact?.aliases ?? []).join("\n")}
-              placeholder="一行一个"
+              placeholder="每行一个别名"
             />
           </div>
           <div className="dialog__foot dialog__foot--flush">
             <button type="submit" className="btn btn-primary">
-              保存
+              保存资料
             </button>
             <button type="button" className="btn btn-quiet" onClick={() => setTagsOpen(false)}>
               取消
